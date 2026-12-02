@@ -10,7 +10,7 @@ try {
   const lock = JSON.parse(readFileSync("package-lock.json", "utf8"));
   const failures = auditFailures(JSON.parse(result.stdout), lock.packages);
   if (failures.length) throw new Error(`Unexcepted high/critical dependencies: ${failures.join(", ")}`);
-  console.log(`Audit passed. Only the documented development exception is allowed until ${AUDIT_EXCEPTION.expires}.`);
+  console.log(`Audit passed. Only the documented exception (docs/DEPENDENCY-EXCEPTIONS.md) is allowed until ${AUDIT_EXCEPTION.expires}.`);
 } catch (error) {
   console.error(error);
   if (result.stderr) console.error(result.stderr);
