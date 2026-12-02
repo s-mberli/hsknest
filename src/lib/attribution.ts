@@ -62,13 +62,37 @@ export function rememberFirstTouch(
   if (cleanCampaign) storage.setItem(FIRST_TOUCH_CAMPAIGN_KEY, cleanCampaign);
 }
 
-/** Client side: the pair to send with guest start and signup. */
-export function readFirstTouch(): { source?: string; campaign?: string } {
+/**
+ * Client side: the pair to send with guest start and signup.
+ *
+ * Stored first touch wins. When nothing is stored yet (the page was clicked
+ * before the tracker's effect ran, or storage is blocked), the labels in the
+ * current address are used, so the very first interaction still counts.
+ * Both are cleaned before sending; the server cleans them again.
+ */
+export function readFirstTouch(
+  storage: Pick<Storage, "getItem"> | null = safeStorage(),
+  search: string = typeof window !== "undefined" ? window.location.search : ""
+): { source?: string; campaign?: string } {
   try {
-    const source = localStorage.getItem(FIRST_TOUCH_SOURCE_KEY) ?? undefined;
-    const campaign = localStorage.getItem(FIRST_TOUCH_CAMPAIGN_KEY) ?? undefined;
-    return source ? { source, campaign } : {};
+    const stored = cleanLabel(storage?.getItem(FIRST_TOUCH_SOURCE_KEY));
+    if (stored) {
+      const campaign = cleanLabel(storage?.getItem(FIRST_TOUCH_CAMPAIGN_KEY)) ?? undefined;
+      return { source: stored, campaign };
+    }
+    const params = new URLSearchParams(search);
+    const source = cleanLabel(params.get("utm_source") ?? params.get("ref"));
+    if (!source) return {};
+    return { source, campaign: cleanLabel(params.get("utm_campaign")) ?? undefined };
   } catch {
     return {};
+  }
+}
+
+function safeStorage(): Storage | null {
+  try {
+    return typeof localStorage !== "undefined" ? localStorage : null;
+  } catch {
+    return null;
   }
 }

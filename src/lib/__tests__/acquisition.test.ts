@@ -11,6 +11,7 @@ import {
   cleanLabel,
   FIRST_TOUCH_CAMPAIGN_KEY,
   FIRST_TOUCH_SOURCE_KEY,
+  readFirstTouch,
   rememberFirstTouch,
 } from "@/lib/attribution";
 
@@ -66,6 +67,27 @@ describe("attribution labels", () => {
     rememberFirstTouch(s, "not a label", null);
     rememberFirstTouch(s, "newsletter", "spring2");
     expect(s.m.get(FIRST_TOUCH_SOURCE_KEY)).toBe("newsletter");
+  });
+});
+
+describe("readFirstTouch", () => {
+  it("prefers the stored first touch over the current address", () => {
+    const s = memoryStorage();
+    rememberFirstTouch(s, "newsletter", "spring1");
+    expect(readFirstTouch(s, "?utm_source=other&utm_campaign=x")).toEqual({ source: "newsletter", campaign: "spring1" });
+  });
+
+  it("falls back to the labels in the address when nothing is stored yet", () => {
+    expect(readFirstTouch(memoryStorage(), "?utm_source=Newsletter&utm_campaign=spring2")).toEqual({
+      source: "newsletter",
+      campaign: "spring2",
+    });
+    expect(readFirstTouch(null, "?ref=friend")).toEqual({ source: "friend", campaign: undefined });
+  });
+
+  it("ignores missing or malformed labels", () => {
+    expect(readFirstTouch(memoryStorage(), "")).toEqual({});
+    expect(readFirstTouch(memoryStorage(), "?utm_source=not%20a%20label")).toEqual({});
   });
 });
 
