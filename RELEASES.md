@@ -8,6 +8,12 @@ Solo dev: no GitHub-issues overhead, no artificial milestones. Items move up whe
 
 ## Unreleased (next)
 
+_Nothing yet._
+
+---
+
+## v0.4.0 — 2026-12-??
+
 - FSRS: a forgotten card's new stability now follows the FSRS-5 post-lapse
   formula, which includes a "− 1" the code was missing. Forgotten cards come
   back sooner (example: on-time lapse of a 10-day card, 4 → 2 days).
