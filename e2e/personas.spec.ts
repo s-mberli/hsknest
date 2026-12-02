@@ -69,7 +69,7 @@ async function finishSession(page: Page, cards = 3) {
 }
 
 test.describe("Release personas", () => {
-  test("phone viewer from a video: /quiz → guest → first session → next words", async ({ browser }) => {
+  test("phone visitor from a campaign link: /quiz → guest → first session → next words", async ({ browser }) => {
     const ctx = await newContext(browser, { width: 390, height: 844 });
     const page = await ctx.newPage();
     await startAsGuest(page, "/quiz?v=3");
@@ -96,7 +96,7 @@ test.describe("Release personas", () => {
     await ctx.close();
   });
 
-  test("tablet signup from a video link: account keeps the first touch, no guest banner", async ({ browser }) => {
+  test("tablet signup from a campaign link: account keeps the first touch, no guest banner", async ({ browser }) => {
     const ctx = await newContext(browser, { width: 820, height: 1180 });
     const page = await ctx.newPage();
     const email = `persona-signup-${randomBytes(4).toString("hex")}@test.local`;

@@ -27,8 +27,8 @@ function memoryStorage() {
 
 describe("attribution labels", () => {
   it("keeps short campaign labels, lower-cased", () => {
-    expect(cleanLabel("YouTube")).toBe("youtube");
-    expect(cleanLabel("yt3")).toBe("yt3");
+    expect(cleanLabel("Newsletter")).toBe("newsletter");
+    expect(cleanLabel("spring3")).toBe("spring3");
   });
 
   it("drops free text, URLs and oversized values", () => {
@@ -39,13 +39,13 @@ describe("attribution labels", () => {
   });
 
   it("never stores a campaign without a source", () => {
-    expect(attributionFromBody({ campaign: "yt3" })).toEqual({
+    expect(attributionFromBody({ campaign: "spring3" })).toEqual({
       acquisitionSource: null,
       acquisitionCampaign: null,
     });
-    expect(attributionFromBody({ source: "youtube", campaign: "yt3" })).toEqual({
-      acquisitionSource: "youtube",
-      acquisitionCampaign: "yt3",
+    expect(attributionFromBody({ source: "newsletter", campaign: "spring3" })).toEqual({
+      acquisitionSource: "newsletter",
+      acquisitionCampaign: "spring3",
     });
     expect(attributionFromBody(null)).toEqual({
       acquisitionSource: null,
@@ -55,17 +55,17 @@ describe("attribution labels", () => {
 
   it("records first touch once and never overwrites it", () => {
     const s = memoryStorage();
-    rememberFirstTouch(s, "youtube", "yt1");
+    rememberFirstTouch(s, "newsletter", "spring1");
     rememberFirstTouch(s, "newsletter", "dec");
-    expect(s.m.get(FIRST_TOUCH_SOURCE_KEY)).toBe("youtube");
-    expect(s.m.get(FIRST_TOUCH_CAMPAIGN_KEY)).toBe("yt1");
+    expect(s.m.get(FIRST_TOUCH_SOURCE_KEY)).toBe("newsletter");
+    expect(s.m.get(FIRST_TOUCH_CAMPAIGN_KEY)).toBe("spring1");
   });
 
   it("ignores an invalid first visit so a later valid one still counts", () => {
     const s = memoryStorage();
     rememberFirstTouch(s, "not a label", null);
-    rememberFirstTouch(s, "youtube", "yt2");
-    expect(s.m.get(FIRST_TOUCH_SOURCE_KEY)).toBe("youtube");
+    rememberFirstTouch(s, "newsletter", "spring2");
+    expect(s.m.get(FIRST_TOUCH_SOURCE_KEY)).toBe("newsletter");
   });
 });
 
@@ -104,15 +104,15 @@ describe("summarizeCohorts", () => {
     const now = t("2026-12-20T00:00:00Z");
     const rows = summarizeCohorts(
       [
-        { source: "youtube", campaign: "quiz1", isGuest: true, reviews: [t("2026-12-01T10:00:00Z"), t("2026-12-03T10:00:00Z")] },
-        { source: "youtube", campaign: "quiz1", isGuest: true, reviews: [t("2026-12-01T10:00:00Z")] },
-        { source: "youtube", campaign: "quiz1", isGuest: false, reviews: [] },
-        { source: "youtube", campaign: "quiz1", isGuest: true, reviews: [t("2026-12-19T10:00:00Z")] },
+        { source: "newsletter", campaign: "spring1", isGuest: true, reviews: [t("2026-12-01T10:00:00Z"), t("2026-12-03T10:00:00Z")] },
+        { source: "newsletter", campaign: "spring1", isGuest: true, reviews: [t("2026-12-01T10:00:00Z")] },
+        { source: "newsletter", campaign: "spring1", isGuest: false, reviews: [] },
+        { source: "newsletter", campaign: "spring1", isGuest: true, reviews: [t("2026-12-19T10:00:00Z")] },
         { source: null, campaign: null, isGuest: true, reviews: [t("2026-12-01T10:00:00Z")] },
       ],
       now
     );
-    const yt = rows.find((r) => r.key === "youtube/quiz1")!;
+    const yt = rows.find((r) => r.key === "newsletter/spring1")!;
     expect(yt).toMatchObject({ accounts: 4, guests: 3, firstStudy: 3, mature: 2, returned: 1, returnRate: 0.5 });
     expect(rows.find((r) => r.key === "(unattributed)")!.returnRate).toBe(0);
     expect(formatCohortTable(rows)).toContain("50%");

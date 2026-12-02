@@ -1,14 +1,14 @@
 import { expect, test } from "playwright/test";
 
 /**
- * Video funnel: a viewer types hsknest.com/quiz from a video, starts as a
- * guest, and the account is attributed to YouTube; they get the normal
+ * Campaign link: a visitor types hsknest.com/quiz, starts as a
+ * guest, and the account carries that first touch; they get the normal
  * HSK 1 first-run words like everyone else.
  * Also guards the phone bottom nav: fixed to the viewport, content clear of it.
  * Creates one guest account on the server under test.
  */
-test.describe("Video acquisition funnel", () => {
-  test("/quiz → guest → YouTube first touch, normal starter words", async ({ page }) => {
+test.describe("Campaign link and first-touch attribution", () => {
+  test("/quiz → guest → first touch stored, normal starter words", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/quiz");
     await expect(page).toHaveURL(/utm_source=youtube&utm_campaign=quiz/);
@@ -68,7 +68,7 @@ test.describe("Video acquisition funnel", () => {
     await page.screenshot({ path: test.info().outputPath("session-complete.png") });
   });
 
-  test("description links name the video part", async ({ request }) => {
+  test("numbered campaign links keep the number", async ({ request }) => {
     const res = await request.get("/quiz?v=2", { maxRedirects: 0 });
     expect(res.status()).toBe(307);
     expect(res.headers().location).toContain("utm_source=youtube&utm_campaign=quiz2");

@@ -11,10 +11,10 @@ import { z } from "zod";
  *
  * When a guest or account is created, the client sends the first-touch pair
  * and the server stores it on the User row. That is the only way to ask
- * "which video brought learners who studied again a week later": Umami is
+ * "which campaign brought learners who studied again a week later": Umami is
  * cookieless and cannot link one visitor across days, while ReviewLog can.
  *
- * Values are campaign labels such as `youtube` / `yt3`, never free text.
+ * Values are campaign labels such as `newsletter` / `spring`, never free text.
  * Anything else is dropped rather than stored.
  */
 

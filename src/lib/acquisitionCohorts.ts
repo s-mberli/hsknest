@@ -1,7 +1,7 @@
 /**
- * Acquisition cohort maths for the video pilot (and any tagged campaign).
+ * Acquisition cohort maths for any tagged campaign.
  *
- * Definitions (agreed before the pilot, so results can't move the goalposts):
+ * Definitions (fixed up front, so results can't move the goalposts):
  * - first study: a learner's earliest ReviewLog.reviewedAt;
  * - returned: at least one review on a later UTC calendar day, no more than
  *   7 × 24 h after the first study;

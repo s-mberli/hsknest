@@ -17,11 +17,15 @@ import { join } from "node:path";
 import { promoteCleanLead } from "../src/lib/glossGuard";
 
 // ── Paths ──────────────────────────────────────────────────────────
-const JOURNAL_PATH =
-  "C:\\Users\\mrks\\.claude\\projects\\C--Users-mrks-Documents-claude-project\\764bd506-3f71-4deb-b4d4-b98170bc2066\\subagents\\workflows\\wf_cc7a22a6-021\\journal.jsonl";
-
-const SCRATCHPAD_DIR =
-  "C:\\Users\\mrks\\AppData\\Local\\Temp\\claude\\C--Users-mrks-Documents-claude-project\\764bd506-3f71-4deb-b4d4-b98170bc2066\\scratchpad";
+// Inputs come from a curation workflow run; point these at its outputs:
+//   HSK_JOURNAL_PATH  the workflow's journal.jsonl
+//   HSK_SCRATCHPAD    the directory holding curation_input_<level>.json
+const JOURNAL_PATH = process.env.HSK_JOURNAL_PATH ?? "";
+const SCRATCHPAD_DIR = process.env.HSK_SCRATCHPAD ?? "";
+if (!JOURNAL_PATH || !SCRATCHPAD_DIR) {
+  console.error("Set HSK_JOURNAL_PATH and HSK_SCRATCHPAD (see the comment at the top of this script).");
+  process.exit(1);
+}
 
 const OUTPUT_DIR = join(__dirname, "..", "prisma", "data", "hsk", "curated");
 

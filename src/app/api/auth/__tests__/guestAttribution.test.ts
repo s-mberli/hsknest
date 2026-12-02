@@ -33,9 +33,9 @@ beforeEach(() => vi.mocked(prisma.user.create).mockClear());
 
 describe("guest start attribution", () => {
   it("stores the first-touch source and campaign", async () => {
-    const res = await POST(guest({ source: "youtube", campaign: "quiz2" }));
+    const res = await POST(guest({ source: "newsletter", campaign: "spring2" }));
     expect(res.status).toBe(201);
-    expect(created()).toMatchObject({ acquisitionSource: "youtube", acquisitionCampaign: "quiz2" });
+    expect(created()).toMatchObject({ acquisitionSource: "newsletter", acquisitionCampaign: "spring2" });
   });
 
   it("creates an unattributed guest when the body is missing or malformed", async () => {

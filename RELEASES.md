@@ -85,10 +85,9 @@ _Nothing yet._
   `User.acquisitionSource` / `User.acquisitionCampaign` (nullable; additive
   migration, no backfill). Later tagged visits still update the last-touch
   values that Umami events carry, unchanged. Privacy page updated.
-- `/quiz` redirects (307) to the homepage tagged
-  `utm_source=youtube&utm_campaign=quiz`, so a link typed from a video is
-  attributed to YouTube. `/quiz?v=<n>` (description links) tags
-  `utm_campaign=quiz<n>`. Visitors get the normal first-run flow.
+- `/quiz` is a campaign short link: it redirects (307) to the homepage with
+  campaign labels, and `/quiz?v=<n>` adds the number, so those visits are
+  attributed. Visitors get the normal first-run flow.
 - `scripts/acquisition-cohorts.ts`: read-only, aggregate report per cohort of
   first study and return on a later UTC day within 7 days. Excludes
   `ADMIN_EMAIL` and `COHORT_EXCLUDE_EMAILS`.

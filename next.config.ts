@@ -69,10 +69,10 @@ const nextConfig: NextConfig = {
     "/api/reading/deck/batch": ["./prisma/data/cedict/cedict.json.gz"],
   },
 
-  // Video link: every HSK Nest video shows the same memorable
-  // "hsknest.com/quiz" on screen, tagged as coming from YouTube. Description
-  // links add ?v=<part> so a clicked link also says which video (typed visits
-  // just count as YouTube). Everyone then gets the normal first-run flow.
+  // Campaign short link: "/quiz" sends visitors to the homepage tagged with
+  // campaign labels, "/quiz?v=<n>" adds a number. Attribution never depends on
+  // the visitor clicking a long tagged URL. Everyone then gets the normal
+  // first-run flow.
   // Temporary (307) so a later landing change takes effect at once.
   async redirects() {
     return [

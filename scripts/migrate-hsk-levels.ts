@@ -21,9 +21,11 @@
  *   - migration-extras.txt (terms in our data but not in official list)
  */
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const SCRATCHPAD = String.raw`C:\Users\mrks\AppData\Local\Temp\claude\C--Users-mrks-Documents-claude-project\764bd506-3f71-4deb-b4d4-b98170bc2066\scratchpad`;
+// Directory with the official level lists (hsk1.txt, HSK2.txt, …); defaults to a temp folder.
+const SCRATCHPAD = process.env.HSK_SCRATCHPAD ?? join(tmpdir(), "hsk-scratchpad");
 const DATA_DIR = join(__dirname, "..", "prisma", "data", "hsk");
 const CURATED_DIR = join(DATA_DIR, "curated");
 
