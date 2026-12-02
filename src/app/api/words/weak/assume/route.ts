@@ -15,7 +15,8 @@ export async function POST() {
     data: {
       state: "ASSUMED",
       dueAt: now,
-      introducedAt: now,
+      // introducedAt keeps the card's first-introduction date; stamping
+      // "now" would count an old card against today's new-word cap.
       repetitions: 0,
       intervalDays: 0,
     },

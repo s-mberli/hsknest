@@ -13,6 +13,7 @@ const w = [
 ];
 
 const DECAY = -0.5;
+const DAY_MS = 24 * 60 * 60 * 1000;
 const FACTOR = 19 / 81;
 
 // Hard ceiling on any scheduled interval, matching sm2.ts / modifiers.ts.
@@ -22,9 +23,9 @@ const MAX_INTERVAL_DAYS = 10950; // ~30 years
 // NOTE (MVP simplifications vs. the full FSRS-5 spec):
 // - Difficulty update omits FSRS-5's linear-damping term and mean-reverts to the
 //   baseline weight w[4] rather than D0(Easy). Close in practice, not identical.
-// - Retrievability uses the *scheduled* intervalDays as elapsed time rather than
-//   the true (now − lastReviewedAt) gap, so early/late reviews aren't yet priced
-//   in. Both are tracked as follow-ups; behavior is stable and bounded.
+// - Retrievability uses the true (now − lastReviewedAt) gap since 2026-12;
+//   before that it used the scheduled interval, which under-scheduled late
+//   successes (audit #15).
 
 type FSRSData = {
   v: 1;
@@ -108,14 +109,24 @@ export class FSRSAlgorithm implements SRSAlgorithm {
       D = fsrsData.d;
     }
 
-    // 3. Retrievability
-    const t = state.intervalDays > 0 ? state.intervalDays : 0;
+    // 3. Retrievability at the moment of this review: actual days since the
+    // last review, so a late success earns the larger stability gain it
+    // deserves and a late failure is priced correctly. Early reviews use the
+    // (shorter) real gap, clamped at 0. Cards without a review timestamp
+    // (hydrated from another algorithm) fall back to the scheduled interval.
+    const t = state.lastReviewedAt
+      ? Math.max(0, (now.getTime() - state.lastReviewedAt.getTime()) / DAY_MS)
+      : state.intervalDays > 0
+        ? state.intervalDays
+        : 0;
     const R = Math.pow(1 + FACTOR * t / S, DECAY);
 
     // 4. Update Stability
     let nextS: number;
     if (grade === 1) { // Again (Lapse)
-      nextS = w[11] * Math.pow(D, -w[12]) * Math.pow(S + 1, w[13]) * Math.exp((1 - R) * w[14]);
+      // FSRS-5 post-lapse stability: w11 · D^-w12 · ((S+1)^w13 − 1) · e^(w14·(1−R)).
+      // The "− 1" was missing, which made forgotten cards return too late.
+      nextS = w[11] * Math.pow(D, -w[12]) * (Math.pow(S + 1, w[13]) - 1) * Math.exp((1 - R) * w[14]);
       nextS = Math.min(nextS, S);
     } else { // Success
       const hardPenalty = grade === 2 ? w[15] : 1;

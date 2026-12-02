@@ -96,4 +96,44 @@ describe("pruneStaleGuests", () => {
     expect(remaining.sort()).toEqual([reader.id, reviewer.id, fresh.id, real.id].sort());
     expect(await prisma.wordList.count({ where: { createdById: idle.id } })).toBe(0);
   });
+
+  it("skips a guest that upgrades between selection and deletion, keeping its lists", async () => {
+    const now = Date.now();
+    const cutoff = new Date(now - 35 * DAY);
+    const old = new Date(now - 60 * DAY);
+    await prisma.wordList.deleteMany();
+    await prisma.user.deleteMany();
+    const language = await prisma.language.findFirstOrThrow();
+    const upgrading = await prisma.user.create({
+      data: { email: "guest-upgrading@guest.local", passwordHash: "x", createdAt: old },
+    });
+    const idle = await prisma.user.create({
+      data: { email: "guest-idle2@guest.local", passwordHash: "x", createdAt: old },
+    });
+    await prisma.wordList.create({
+      data: { name: "Upgrading guest list", languageId: language.id, createdById: upgrading.id },
+    });
+
+    // The upgrade commits right after candidates are selected.
+    const racing = new Proxy(prisma, {
+      get(target, prop, receiver) {
+        if (prop !== "user") return Reflect.get(target, prop, receiver);
+        return new Proxy(target.user, {
+          get(user, key, r) {
+            if (key !== "findMany") return Reflect.get(user, key, r);
+            return async (args: Parameters<typeof user.findMany>[0]) => {
+              const rows = await user.findMany(args);
+              await user.update({ where: { id: upgrading.id }, data: { email: "learner2@example.com" } });
+              return rows;
+            };
+          },
+        });
+      },
+    }) as typeof prisma;
+
+    expect(await pruneStaleGuests(racing, cutoff)).toBe(1); // actual deletions, not candidates
+    expect(await prisma.user.findUnique({ where: { id: upgrading.id } })).not.toBeNull();
+    expect(await prisma.user.findUnique({ where: { id: idle.id } })).toBeNull();
+    expect(await prisma.wordList.count({ where: { createdById: upgrading.id } })).toBe(1);
+  });
 });

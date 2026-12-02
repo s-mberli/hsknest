@@ -96,6 +96,9 @@ export function SessionComplete({
   // "What now?" orientation for new users: surface tomorrow's review count so
   // finishing a session ends with a concrete next step, not a dead end.
   const [tomorrowDue, setTomorrowDue] = useState<number | null>(null);
+  // The actual next new words, not just a count: a concrete promise ("these
+  // five are next") is a stronger reason to come back than a number.
+  const [nextWords, setNextWords] = useState<string[]>([]);
   useEffect(() => {
     let cancelled = false;
     fetch("/api/dashboard")
@@ -106,10 +109,20 @@ export function SessionComplete({
         }
       })
       .catch(() => {});
+    if (!practice) {
+      fetch("/api/study/queue?preview=new")
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data: { words?: { term: string }[] } | null) => {
+          if (!cancelled && Array.isArray(data?.words)) {
+            setNextWords(data.words.map((w) => w.term));
+          }
+        })
+        .catch(() => {});
+    }
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [practice]);
 
   return (
     <div className="relative flex min-h-full flex-none flex-col items-center justify-center gap-4 overflow-hidden px-6 text-center [@media(max-height:600px)]:gap-2 [@media(max-height:600px)]:px-4">
@@ -155,6 +168,24 @@ export function SessionComplete({
               ? `Come back tomorrow — ${tomorrowDue} ${tomorrowDue === 1 ? "review" : "reviews"} will be waiting.`
               : "Nothing due tomorrow — the schedule brings words back right before you'd forget them."}
           </motion.p>
+        )}
+        {nextWords.length > 0 && (
+          <motion.div
+            variants={item}
+            data-testid="next-new-words"
+            className="w-full max-w-xs [@media(max-height:600px)]:hidden"
+          >
+            <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+              Your next new words
+            </p>
+            <p className="mt-1 flex flex-wrap justify-center gap-x-3 gap-y-1 text-lg font-semibold">
+              {nextWords.map((term) => (
+                <span key={term} data-term>
+                  {term}
+                </span>
+              ))}
+            </p>
+          </motion.div>
         )}
 
         <motion.div

@@ -3,6 +3,7 @@ import { hash } from "bcryptjs";
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 
+import { attributionFromBody } from "@/lib/attribution";
 import { prisma } from "@/lib/prisma";
 import { clientAddress } from "@/lib/clientAddress";
 import { rateLimit } from "@/lib/rateLimit";
@@ -56,11 +57,16 @@ export async function POST(req: Request) {
   // only CPU per visitor. Upgrading re-hashes the real password at cost 12.
   const passwordHash = await hash(password, 4);
 
+  // Optional first-touch campaign labels; a missing or malformed body is
+  // simply "unattributed", never an error.
+  const attribution = attributionFromBody(await req.json().catch(() => null));
+
   await prisma.user.create({
     data: {
       email,
       passwordHash,
       name: "Guest",
+      ...attribution,
       // Guests share the trial clock so guest mode can't sidestep the trial;
       // upgrading to a real account keeps the same clock. Self-hosted ignores.
       trialEndsAt: new Date(Date.now() + TRIAL_DAYS * 86_400_000),

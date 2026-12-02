@@ -1,3 +1,4 @@
+import { Prisma } from "@prisma/client";
 import { NextResponse } from "next/server";
 
 import { requirePaidUser } from "@/lib/apiRoute";
@@ -127,6 +128,43 @@ async function attachChoices(
   return cards;
 }
 
+/** How many upcoming new words the session-complete screen previews. */
+const NEW_PREVIEW_COUNT = 5;
+
+// Include chain so each card carries its language code for TTS.
+const WORD_INCLUDE = {
+  word: { include: { wordList: { include: { language: true } } } },
+} as const;
+
+/**
+ * The learner's next new cards in introduction order. The seeded HSK 1 list
+ * introduces a small starter set (你好, 谢谢, …) before its frequency order.
+ * Those words can sit beyond the position window, so the learner's still-NEW
+ * starter rows are fetched separately and merged — see src/lib/starterOrder.ts.
+ * Stored positions and schedules are untouched. Shared by the queue and the
+ * session-complete preview so both always agree on "what comes next".
+ */
+async function nextNewRows(
+  userId: string,
+  queueWhere: Prisma.UserProgressWhereInput,
+  rankByListId: Map<string, number>,
+  take: number
+) {
+  const [windowRows, starterRows] = await Promise.all([
+    prisma.userProgress.findMany({
+      where: { userId, state: "NEW", ...queueWhere },
+      orderBy: { word: { position: "asc" } },
+      take: Math.max(take * 10, 100),
+      include: WORD_INCLUDE,
+    }),
+    prisma.userProgress.findMany({
+      where: { userId, state: "NEW", ...queueWhere, word: starterWordWhere },
+      include: WORD_INCLUDE,
+    }),
+  ]);
+  return weightedInterleave(withStarterOrder(windowRows, starterRows), rankByListId, take);
+}
+
 export async function GET(req: Request) {
   const userId = await requirePaidUser();
   if (userId instanceof NextResponse) return userId;
@@ -176,10 +214,7 @@ export async function GET(req: Request) {
     AND: [scopeWhere, capLangFilter, ...sentenceFilter],
   };
 
-  // Include chain so each card carries its language code for TTS.
-  const wordInclude = {
-    word: { include: { wordList: { include: { language: true } } } },
-  } as const;
+  const wordInclude = WORD_INCLUDE;
 
   // Practice/refresh mode: study already-learned words beyond the daily quota
   // without touching the schedule. Ignores caps entirely; excludes NEW/ASSUMED.
@@ -214,6 +249,24 @@ export async function GET(req: Request) {
       counts: { due: 0, newAllowedToday: 0, checksAllowedToday: 0 },
       retryOmitted: selection?.success ? selection.data.length - practice.length : 0,
     });
+  }
+
+  // Session-complete preview: the next few new words in the order the queue
+  // will introduce them, regardless of today's cap, so finishing a session
+  // ends with a concrete "here's what's next". Read-only; nothing is scheduled.
+  if (url.searchParams.get("preview") === "new") {
+    if (user.dailyNewWords === 0) return NextResponse.json({ words: [] });
+    const ranks = await prisma.listPriority.findMany({
+      where: { userId },
+      select: { wordListId: true, rank: true },
+    });
+    const rows = await nextNewRows(
+      userId,
+      queueWhere,
+      new Map(ranks.map((r) => [r.wordListId, r.rank])),
+      NEW_PREVIEW_COUNT
+    );
+    return NextResponse.json({ words: rows.map((r) => ({ term: r.word.term })) });
   }
 
   // 1. Due reviews — never blocked by daily caps.
@@ -276,34 +329,10 @@ export async function GET(req: Request) {
   remaining = limit - due.length - checks.length;
   const freshTake = Math.min(remaining, newAllowedToday);
   // The seeded HSK 1 list introduces a small starter set (你好, 谢谢, …) before
-  // its frequency order. Those words can sit beyond the position window, so
-  // the learner's still-NEW starter rows are fetched separately and merged —
-  // see src/lib/starterOrder.ts. Stored positions and schedules are untouched.
+  // its frequency order — see nextNewRows / src/lib/starterOrder.ts.
   const fresh =
     remaining > 0 && newAllowedToday > 0
-      ? weightedInterleave(
-          withStarterOrder(
-            ...(await Promise.all([
-              prisma.userProgress.findMany({
-                where: { userId, state: "NEW", ...queueWhere },
-                orderBy: { word: { position: "asc" } },
-                take: Math.max(freshTake * 10, 100),
-                include: wordInclude,
-              }),
-              prisma.userProgress.findMany({
-                where: {
-                  userId,
-                  state: "NEW",
-                  ...queueWhere,
-                  word: starterWordWhere,
-                },
-                include: wordInclude,
-              }),
-            ]))
-          ),
-          rankByListId,
-          freshTake
-        )
+      ? await nextNewRows(userId, queueWhere, rankByListId, freshTake)
       : [];
 
   const cards: QueueCard[] = [

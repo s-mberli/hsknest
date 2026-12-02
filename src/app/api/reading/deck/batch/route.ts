@@ -6,6 +6,7 @@ import { visibleLanguageWhere } from "@/lib/ownership";
 import { readingDeckBatchSchema } from "@/lib/validation";
 import { termKey } from "@/lib/progressMerge";
 import { ensureReadingList, resolveWordData } from "@/lib/reading/deckAdd";
+import { studyGap } from "@/lib/reading/studyGap";
 
 /**
  * Post-read batch add: "you looked up N words — add them all?" One request,
@@ -55,7 +56,7 @@ export async function POST(req: Request) {
   const alreadyTracked = items.length - toAdd.length;
 
   if (toAdd.length === 0) {
-    return NextResponse.json({ added: 0, alreadyTracked, addedLemmas: [] });
+    return NextResponse.json({ added: 0, alreadyTracked, addedLemmas: [], locked: await studyGap(userId) });
   }
 
   const addedLemmas = await prisma.$transaction(async (tx) => {
@@ -75,5 +76,5 @@ export async function POST(req: Request) {
     return lemmas;
   });
 
-  return NextResponse.json({ added: addedLemmas.length, alreadyTracked, addedLemmas });
+  return NextResponse.json({ added: addedLemmas.length, alreadyTracked, addedLemmas, locked: await studyGap(userId) });
 }

@@ -1,6 +1,13 @@
 import { NextResponse } from "next/server";
 
 import { logApiError, parseBody, requireUser } from "@/lib/apiRoute";
+import {
+  checkoutExpiresAt,
+  checkoutIdempotencyKey,
+  customerSubscriptions,
+  ensureCustomer,
+  hasLiveSubscription,
+} from "@/lib/billing";
 import { prisma } from "@/lib/prisma";
 import { rateLimit } from "@/lib/rateLimit";
 import { getStripe } from "@/lib/stripe";
@@ -66,18 +73,27 @@ export async function POST(req: Request) {
 
     const stripe = getStripe();
 
-    // Reuse the Stripe customer across checkout attempts.
-    let customerId = user.stripeCustomerId;
-    if (!customerId) {
-      const customer = await stripe.customers.create({
-        email: user.email,
-        metadata: { userId },
-      });
-      customerId = customer.id;
+    // Reuse the Stripe customer across checkout attempts (created at most
+    // once, see ensureCustomer).
+    const customerId = await ensureCustomer(userId, user.stripeCustomerId, user.email);
+    if (!user.stripeCustomerId) {
       await prisma.user.update({
         where: { id: userId },
         data: { stripeCustomerId: customerId },
       });
+    }
+
+    // One subscription per account: a second Checkout would bill twice.
+    // Existing subscribers manage their plan in the billing portal. (A brand
+    // new customer has no subscriptions, so the lookup is skipped.)
+    if (user.stripeCustomerId && hasLiveSubscription(await customerSubscriptions(customerId))) {
+      return NextResponse.json(
+        {
+          error: "You already have a subscription. Manage it in Settings → Billing.",
+          code: "ALREADY_SUBSCRIBED",
+        },
+        { status: 409 }
+      );
     }
 
     // The Upgrade button's consent checkbox is required client-side; the
@@ -91,15 +107,23 @@ export async function POST(req: Request) {
       });
     }
 
-    const session = await stripe.checkout.sessions.create({
-      mode: "subscription",
-      customer: customerId,
-      line_items: [{ price: priceId, quantity: 1 }],
-      success_url: `${appUrl}/dashboard?billing=success`,
-      cancel_url: `${appUrl}/settings?billing=canceled`,
-      metadata: { userId },
-      subscription_data: { metadata: { userId } },
-    });
+    // Concurrent clicks/tabs get the same session (idempotency key), and an
+    // abandoned session stops being payable after ~30 minutes instead of 24h,
+    // so old URLs can't add a second subscription later.
+    const now = Date.now();
+    const session = await stripe.checkout.sessions.create(
+      {
+        mode: "subscription",
+        customer: customerId,
+        line_items: [{ price: priceId, quantity: 1 }],
+        success_url: `${appUrl}/dashboard?billing=success`,
+        cancel_url: `${appUrl}/settings?billing=canceled`,
+        metadata: { userId },
+        subscription_data: { metadata: { userId } },
+        expires_at: checkoutExpiresAt(now),
+      },
+      { idempotencyKey: checkoutIdempotencyKey(userId, interval, now) }
+    );
 
     return NextResponse.json({ url: session.url });
   } catch (error) {

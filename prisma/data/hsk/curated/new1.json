@@ -84,7 +84,8 @@
       {
         "gloss": "you're welcome; don't mention it"
       }
-    ]
+    ],
+    "phonetic": "bú kè qi"
   },
   "菜": {
     "translation": "vegetable; dish (type of food)",
@@ -209,10 +210,14 @@
     ]
   },
   "东西": {
-    "translation": "thing (derived from east and west)",
+    "phonetic": "dōng xi",
+    "translation": "thing; stuff",
     "meanings": [
       {
-        "gloss": "thing (derived from east and west)"
+        "gloss": "thing"
+      },
+      {
+        "gloss": "stuff"
       }
     ]
   },
@@ -274,7 +279,8 @@
       {
         "gloss": "number; amount"
       }
-    ]
+    ],
+    "phonetic": "duō shao"
   },
   "二": {
     "translation": "two",
@@ -891,8 +897,14 @@
     ]
   },
   "日": {
-    "translation": "sun",
+    "translation": "day; date",
     "meanings": [
+      {
+        "gloss": "day"
+      },
+      {
+        "gloss": "date (of the month)"
+      },
       {
         "gloss": "sun"
       }
@@ -1309,7 +1321,8 @@
       {
         "gloss": "a bit; a little bit"
       }
-    ]
+    ],
+    "phonetic": "yì diǎn r"
   },
   "一些": {
     "translation": "some; a few",
@@ -1320,7 +1333,8 @@
       {
         "gloss": "a few"
       }
-    ]
+    ],
+    "phonetic": "yì xiē"
   },
   "有点儿": {
     "translation": "a little; slightly",
@@ -1573,5 +1587,14 @@
         "reading": "má"
       }
     ]
+  },
+  "一半": {
+    "phonetic": "yí bàn"
+  },
+  "一下": {
+    "phonetic": "yí xià"
+  },
+  "不要": {
+    "phonetic": "bú yào"
   }
 }

@@ -6,6 +6,7 @@ import { visibleLanguageWhere } from "@/lib/ownership";
 import { readingDeckSchema } from "@/lib/validation";
 import { termKey } from "@/lib/progressMerge";
 import { ensureReadingList, resolveWordData } from "@/lib/reading/deckAdd";
+import { studyGap } from "@/lib/reading/studyGap";
 
 export async function POST(req: Request) {
   const userId = await getCurrentUserId();
@@ -39,7 +40,7 @@ export async function POST(req: Request) {
   const alreadyTracked = trackedSameLanguage.some(
     (p) => termKey(p.word.term) === lemmaKey
   );
-  if (alreadyTracked) return NextResponse.json({ ok: true, message: "Already in deck" });
+  if (alreadyTracked) return NextResponse.json({ ok: true, message: "Already in deck", locked: await studyGap(userId) });
 
   // Atomic: find-or-create list + create word + create progress + mark encounter
   await prisma.$transaction(async (tx) => {
@@ -60,5 +61,5 @@ export async function POST(req: Request) {
     });
   });
 
-  return NextResponse.json({ ok: true });
+  return NextResponse.json({ ok: true, locked: await studyGap(userId) });
 }

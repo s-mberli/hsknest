@@ -121,6 +121,13 @@ export function scopeToWordWhere(
 }
 
 /**
+ * Matches no progress row. An invalid or stale scope (deleted list, someone
+ * else's language) must yield an empty queue, never an unscoped one: `{}`
+ * would mean "everything", including hidden lists.
+ */
+const NO_MATCH: Prisma.UserProgressWhereInput = { wordId: { in: [] } };
+
+/**
  * Async validation of scope parameters against user's visible lists/languages.
  */
 async function validateAndBuildWhere(
@@ -134,7 +141,7 @@ async function validateAndBuildWhere(
       where: { id: scope.languageId, ...visibleLanguageWhere(userId) },
     });
     if (!langExists) {
-      return {};
+      return NO_MATCH;
     }
   }
 
@@ -147,7 +154,7 @@ async function validateAndBuildWhere(
     const validIds = new Set(validLists.map((l) => l.id));
     const allValid = scope.listIds.every((id) => validIds.has(id));
     if (!allValid) {
-      return {};
+      return NO_MATCH;
     }
   }
 

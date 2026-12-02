@@ -8,6 +8,85 @@ Solo dev: no GitHub-issues overhead, no artificial milestones. Items move up whe
 
 ## Unreleased (next)
 
+- FSRS: a forgotten card's new stability now follows the FSRS-5 post-lapse
+  formula, which includes a "− 1" the code was missing. Forgotten cards come
+  back sooner (example: on-time lapse of a 10-day card, 4 → 2 days).
+- Vocabulary corrections (curated overrides, applied by the seed refresh
+  without touching progress): 东西 dōng xi "thing; stuff" (was dōng xī with
+  an etymology note), 日 "day; date" (was "sun"), HSK 2 得 de, the
+  complement particle (was dé "to obtain"). Curated overrides can now
+  correct pinyin as well as meanings.
+- Pinyin follows the HSK syllabus spelling for tone changes and neutral
+  tones: 一些 yì xiē, 一半 yí bàn, 一点儿 yì diǎn r, 一下 yí xià, 一起 yì qǐ,
+  一会儿 yí huì r, 不要 bú yào, 不客气 bú kè qi, 不错 bú cuò, 多少 duō shao,
+  妻子 qī zi. 女孩儿/小孩儿/男孩儿 show "girl"/"child"/"boy" without the
+  "erhua variant of …" dictionary note.
+
+- **FSRS scheduling uses the real time since the last review.** Previously
+  every review was priced as if it happened exactly on its due date, so a
+  card remembered after a long gap got too short a next interval (e.g. Good
+  after 30 days on a 10-day card: 33 days, now 68). Reviews on the due date
+  schedule exactly as before; early reviews gain a little less. This changes
+  upcoming intervals for FSRS learners who review late. SM-2 and Leitner are
+  unchanged.
+- Reading stays free after the trial, including "Add to deck" (decision
+  2026-12-03). For learners who can't study yet, adding a word says how many
+  words are waiting and that a plan unlocks studying them; nothing is
+  blocked. `scripts/acquisition-cohorts.ts` now also reports how many
+  learners with an ended trial come back to Reading.
+
+- Billing follows Stripe's current state: every webhook reconciles from the
+  customer's live subscriptions instead of the event snapshot, so delayed or
+  replayed events can no longer cancel a newer paid subscription or restore a
+  canceled one, and confirmation/survey emails go out only on a real change.
+  Events are matched through the stored Stripe customer; metadata can't move
+  billing between accounts.
+- `unpaid` subscriptions (Stripe has stopped retrying) now lose access; only
+  `past_due` keeps it during retries.
+- Checkout refuses a second subscription ("Manage it in Settings → Billing"),
+  concurrent clicks share one session, and unpaid sessions expire after ~30
+  minutes instead of 24 hours.
+- Deleting an account first cancels any live Stripe subscription and expires
+  open checkouts; if Stripe can't confirm, nothing is deleted and the
+  message says why.
+- Saving a guest account is atomic: of two concurrent saves only one wins
+  (the other gets 409 and its Stripe checkout is expired), the verification
+  token is written in the same transaction, and sessions issued before the
+  save are revoked. Previously a second save could re-point the first
+  verification token at a different email.
+- Guest pruning re-checks each guest inside its delete transaction, so a
+  guest who saves their account, reviews or reads after selection is kept.
+- "Sign in instead" on an email that already has an account now says that
+  the guest progress stays behind (no merge exists), labelled "Sign in
+  anyway".
+- Starting as a guest in two tabs at once no longer creates two guests.
+- A failed review never turns a card `MASTERED`, even with a low mastery
+  threshold.
+- A stale or invalid study scope (deleted list, foreign language) gives an
+  empty queue instead of an unscoped one.
+- Settings lists only seeded languages and your own, not other users'
+  private languages.
+- Marking a card introduced today as "known" no longer reopens a new-word
+  slot; resetting weak words also clears FSRS memory.
+
+- Phone bottom navigation is `fixed` to the viewport instead of `sticky`, so it
+  no longer rides along while the mobile browser toolbar collapses or the page
+  bounces. A spacer keeps the last row of each page visible above it, and the
+  bar respects the home-indicator inset where the browser reports one.
+- First-touch acquisition: the first campaign-tagged link a visitor arrives
+  from (`utm_source`/`ref` + `utm_campaign`) is kept in local storage and
+  saved on the account at guest start or signup, as
+  `User.acquisitionSource` / `User.acquisitionCampaign` (nullable; additive
+  migration, no backfill). Later tagged visits still update the last-touch
+  values that Umami events carry, unchanged. Privacy page updated.
+- `/quiz` redirects (307) to the homepage tagged
+  `utm_source=youtube&utm_campaign=quiz`, so a link typed from a video is
+  attributed to YouTube. `/quiz?v=<n>` (description links) tags
+  `utm_campaign=quiz<n>`. Visitors get the normal first-run flow.
+- `scripts/acquisition-cohorts.ts`: read-only, aggregate report per cohort of
+  first study and return on a later UTC day within 7 days. Excludes
+  `ADMIN_EMAIL` and `COHORT_EXCLUDE_EMAILS`.
+
 - `docker-compose.yml` publishes the app on `127.0.0.1:3000` instead of all
   interfaces, so it is only reachable through a reverse proxy on the same host
   (or Coolify's Traefik). **Self-hosters** who opened `http://<server-ip>:3000`

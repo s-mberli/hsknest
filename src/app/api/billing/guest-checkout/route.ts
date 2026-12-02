@@ -4,7 +4,9 @@ import { NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 
 import { logApiError, parseBody, requireUser } from "@/lib/apiRoute";
+import { checkoutExpiresAt, ensureCustomer } from "@/lib/billing";
 import { guestSaveAllowed } from "@/lib/guestAccess";
+import { commitGuestUpgrade, UpgradeConflict } from "@/lib/guestUpgrade";
 import { prisma } from "@/lib/prisma";
 import { rateLimit } from "@/lib/rateLimit";
 import { getStripe } from "@/lib/stripe";
@@ -83,26 +85,16 @@ export async function POST(req: Request) {
     const passwordHash = await hash(password, 12);
     const tokenStr = randomBytes(32).toString("hex");
 
-    // Resolve Stripe customer before session creation. If the user already
-    // has a customer ID, update its email; otherwise create one. Must happen
+    // Resolve the Stripe customer before session creation. Must happen
     // before the DB identity change so a failed session doesn't orphan the
     // user (email stays @guest.local, retries pass the guard again).
     const stripe = getStripe();
-    let customerId = user.stripeCustomerId;
 
-    if (customerId) {
-      await stripe.customers.update(customerId, { email: normalizedEmail });
-    } else {
-      const customer = await stripe.customers.create({
-        email: normalizedEmail,
-        metadata: { userId },
-      });
-      customerId = customer.id;
-      await prisma.user.update({
-        where: { id: userId },
-        data: { stripeCustomerId: customerId },
-      });
-    }
+    // The customer is bound to the user only inside the upgrade transaction
+    // below, so a losing concurrent request can't re-point the binding.
+    // ensureCustomer creates it at most once and sets this attempt's email.
+    const newCustomer = !user.stripeCustomerId;
+    const customerId = await ensureCustomer(userId, user.stripeCustomerId, normalizedEmail);
 
     const session = await stripe.checkout.sessions.create({
       mode: "subscription",
@@ -112,29 +104,35 @@ export async function POST(req: Request) {
       cancel_url: `${appUrl}/settings?billing=canceled`,
       metadata: { userId },
       subscription_data: { metadata: { userId } },
+      expires_at: checkoutExpiresAt(),
     });
 
     // Only commit the identity change AFTER Stripe succeeds. On failure the
     // email stays @guest.local so the user can retry.
-    await prisma.$transaction(async (tx) => {
-      await tx.user.update({
-        where: { id: userId },
-        data: {
-          email: normalizedEmail,
-          passwordHash,
+    try {
+      await commitGuestUpgrade(prisma, {
+        userId,
+        guestEmail: user.email,
+        email: normalizedEmail,
+        passwordHash,
+        tokenHash: hashToken(tokenStr),
+        extra: {
           ...(name ? { name } : {}),
           ...(!user.billingConsentAt ? { billingConsentAt: new Date() } : {}),
+          ...(newCustomer ? { stripeCustomerId: customerId } : {}),
         },
       });
-
-      await tx.verificationToken.create({
-        data: {
-          email: normalizedEmail,
-          token: hashToken(tokenStr),
-          expires: new Date(Date.now() + 24 * 60 * 60 * 1000), // 24h
-        },
-      });
-    });
+    } catch (error) {
+      // A concurrent upgrade won: this request's Checkout must not stay
+      // payable, or it could start a subscription for credentials that
+      // were never saved.
+      if (error instanceof UpgradeConflict || (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002")) {
+        await stripe.checkout.sessions.expire(session.id).catch((err) => {
+          logApiError("/api/billing/guest-checkout:expire-loser", err, userId);
+        });
+      }
+      throw error;
+    }
 
     sendVerificationEmail(normalizedEmail, tokenStr).catch((err) => {
       console.error("Failed to send verification email:", err);
@@ -142,6 +140,12 @@ export async function POST(req: Request) {
 
     return NextResponse.json({ url: session.url });
   } catch (error) {
+    if (error instanceof UpgradeConflict) {
+      return NextResponse.json(
+        { error: "This account was already saved. Sign in with the email you chose." },
+        { status: 409 }
+      );
+    }
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
       return NextResponse.json({ error: "Email already in use" }, { status: 409 });
     }

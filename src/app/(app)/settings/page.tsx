@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { UpgradeBanner } from "@/components/auth/UpgradeBanner";
 import { SettingsForm } from "@/components/settings/SettingsForm";
 import { BillingSection } from "@/components/settings/sections/BillingSection";
+import { visibleLanguageWhere } from "@/lib/ownership";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUserId } from "@/lib/session";
 import { getSubscriptionInfo } from "@/lib/subscription";
@@ -40,7 +41,9 @@ export default async function SettingsPage() {
   const isGuest = user.email.endsWith("@guest.local");
 
   const [languages, sub] = await Promise.all([
+    // Seeded languages plus the user's own; never other users' private ones.
     prisma.language.findMany({
+      where: visibleLanguageWhere(userId),
       orderBy: { name: "asc" },
       select: { id: true, name: true },
     }),

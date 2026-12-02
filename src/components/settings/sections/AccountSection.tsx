@@ -60,7 +60,8 @@ export function AccountSection({
     const res = await fetch("/api/account", { method: "DELETE" });
     if (!res.ok) {
       setDeleting("idle");
-      toast.error("Could not delete the account.");
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      toast.error(data.error ?? "Could not delete the account.");
       return;
     }
     await signOut({ callbackUrl: "/signup" });

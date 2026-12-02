@@ -3,6 +3,8 @@
 import { useEffect, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 
+import { rememberFirstTouch } from "@/lib/attribution";
+
 function UTMTrackerInner() {
   const searchParams = useSearchParams();
 
@@ -17,6 +19,11 @@ function UTMTrackerInner() {
     }
     if (campaign) {
       localStorage.setItem("hsknest-utm-campaign", campaign);
+    }
+    try {
+      rememberFirstTouch(localStorage, source, campaign);
+    } catch {
+      // Attribution must never break the page.
     }
   }, [searchParams]);
 

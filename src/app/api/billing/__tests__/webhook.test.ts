@@ -29,6 +29,8 @@ const TEST_DB_URL = `file:${TEST_DB_PATH}`;
 let testPrisma: PrismaClient;
 let mockEvent: { type: string; data: { object: Record<string, unknown> } } | null = null;
 let constructEventShouldThrow = false;
+/** The customer's current subscriptions as Stripe would list them. */
+let mockSubs: { status: string }[] = [];
 
 const sendCancellationSurveyEmail = vi.fn(async () => ({ success: true, data: null }));
 const sendUpgradeConfirmationEmail = vi.fn(async () => ({ success: true, data: null }));
@@ -40,6 +42,7 @@ vi.mock("@/lib/prisma", () => ({
 }));
 vi.mock("@/lib/stripe", () => ({
   getStripe: () => ({
+    subscriptions: { list: () => ({ autoPagingToArray: async () => mockSubs }) },
     webhooks: {
       constructEvent: () => {
         if (constructEventShouldThrow) throw new Error("bad signature");
@@ -99,6 +102,7 @@ describe(
 
     beforeEach(async () => {
       mockEvent = null;
+      mockSubs = [{ status: "canceled" }];
       constructEventShouldThrow = false;
       sendCancellationSurveyEmail.mockClear();
       sendUpgradeConfirmationEmail.mockClear();
@@ -243,6 +247,7 @@ describe("POST /api/billing/webhook — checkout.session.completed", () => {
 
   beforeEach(async () => {
     mockEvent = null;
+    mockSubs = [{ status: "active" }];
     constructEventShouldThrow = false;
     sendCancellationSurveyEmail.mockClear();
     sendUpgradeConfirmationEmail.mockClear();
@@ -365,3 +370,108 @@ describe("POST /api/billing/webhook — checkout.session.completed", () => {
     expect(sendUpgradeConfirmationEmail).not.toHaveBeenCalled();
   });
 });
+
+describe("POST /api/billing/webhook — reconciliation (order, replays, unpaid)", () => {
+  beforeAll(() => {
+    process.env.SELF_HOSTED = "false";
+    process.env.STRIPE_WEBHOOK_SECRET = "whsec_test";
+    deleteTestDbFiles();
+    writeFileSync(TEST_DB_PATH, "");
+    execSync("npx prisma db push --skip-generate --accept-data-loss", {
+      env: { ...process.env, DATABASE_URL: TEST_DB_URL },
+      cwd: process.cwd(),
+      stdio: "pipe",
+    });
+    testPrisma = new PrismaClient({ datasources: { db: { url: TEST_DB_URL } } });
+  }, 60000);
+
+  afterAll(async () => {
+    await testPrisma?.$disconnect();
+    deleteTestDbFiles();
+    process.env.SELF_HOSTED = originalSelfHosted;
+    process.env.STRIPE_WEBHOOK_SECRET = originalWebhookSecret;
+  });
+
+  beforeEach(async () => {
+    mockEvent = null;
+    constructEventShouldThrow = false;
+    sendCancellationSurveyEmail.mockClear();
+    sendUpgradeConfirmationEmail.mockClear();
+    await testPrisma.user.deleteMany();
+  });
+
+  async function payingUser(customer: string, status = "active") {
+    return testPrisma.user.create({
+      data: { email: `pay-${customer}@test.local`, passwordHash: "x", subscriptionStatus: status, stripeCustomerId: customer },
+    });
+  }
+
+  it("a delayed 'deleted' for an old subscription does not cancel a newer paid one", async () => {
+    const user = await payingUser("cus_two_subs");
+    mockSubs = [{ status: "active" }, { status: "canceled" }]; // S2 active, S1 canceled
+    mockEvent = {
+      type: "customer.subscription.deleted",
+      data: { object: { id: "sub_old", status: "canceled", metadata: { userId: user.id }, customer: "cus_two_subs" } },
+    };
+    expect((await webhookPOST(webhookRequest())).status).toBe(200);
+    expect((await testPrisma.user.findUnique({ where: { id: user.id } }))?.subscriptionStatus).toBe("active");
+    expect(sendCancellationSurveyEmail).not.toHaveBeenCalled();
+  });
+
+  it("a replayed checkout after cancellation does not restore access", async () => {
+    const user = await payingUser("cus_replay", "canceled");
+    mockSubs = [{ status: "canceled" }];
+    mockEvent = {
+      type: "checkout.session.completed",
+      data: { object: { metadata: { userId: user.id }, customer: "cus_replay", mode: "subscription" } },
+    };
+    await webhookPOST(webhookRequest());
+    expect((await testPrisma.user.findUnique({ where: { id: user.id } }))?.subscriptionStatus).toBe("canceled");
+    expect(sendUpgradeConfirmationEmail).not.toHaveBeenCalled();
+  });
+
+  it("a duplicate checkout delivery sends the confirmation only once", async () => {
+    const user = await payingUser("cus_dup", "trialing");
+    mockSubs = [{ status: "active" }];
+    mockEvent = {
+      type: "checkout.session.completed",
+      data: { object: { metadata: { userId: user.id }, customer: "cus_dup", mode: "subscription" } },
+    };
+    await webhookPOST(webhookRequest());
+    await webhookPOST(webhookRequest());
+    expect(sendUpgradeConfirmationEmail).toHaveBeenCalledTimes(1);
+  });
+
+  it("unpaid revokes access (Stripe has stopped retrying)", async () => {
+    const user = await payingUser("cus_unpaid");
+    mockSubs = [{ status: "unpaid" }];
+    mockEvent = {
+      type: "customer.subscription.updated",
+      data: { object: { status: "unpaid", metadata: { userId: user.id }, customer: "cus_unpaid" } },
+    };
+    await webhookPOST(webhookRequest());
+    expect((await testPrisma.user.findUnique({ where: { id: user.id } }))?.subscriptionStatus).toBe("canceled");
+  });
+
+  it("past_due keeps access during Stripe's retries", async () => {
+    const user = await payingUser("cus_retrying");
+    mockSubs = [{ status: "past_due" }];
+    mockEvent = {
+      type: "customer.subscription.updated",
+      data: { object: { status: "past_due", metadata: {}, customer: "cus_retrying" } },
+    };
+    await webhookPOST(webhookRequest());
+    expect((await testPrisma.user.findUnique({ where: { id: user.id } }))?.subscriptionStatus).toBe("past_due");
+  });
+
+  it("ignores metadata pointing at an account bound to a different customer", async () => {
+    const victim = await payingUser("cus_victim");
+    mockSubs = [{ status: "canceled" }];
+    mockEvent = {
+      type: "customer.subscription.deleted",
+      data: { object: { metadata: { userId: victim.id }, customer: "cus_someone_else" } },
+    };
+    await webhookPOST(webhookRequest());
+    expect((await testPrisma.user.findUnique({ where: { id: victim.id } }))?.subscriptionStatus).toBe("active");
+  });
+}, 60000);

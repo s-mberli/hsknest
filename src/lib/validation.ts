@@ -13,6 +13,11 @@ export const signupSchema = z.object({
     .min(8, "Password must be at least 8 characters")
     .max(200),
   name: z.string().trim().min(1).max(100).optional(),
+  // First-touch campaign labels; cleaned by attributionFromBody. Malformed
+  // values become undefined instead of failing signup, matching guest start:
+  // attribution is best-effort and must never block an account.
+  source: z.string().max(200).optional().catch(undefined),
+  campaign: z.string().max(200).optional().catch(undefined),
 });
 
 export const forgotPasswordSchema = z.object({

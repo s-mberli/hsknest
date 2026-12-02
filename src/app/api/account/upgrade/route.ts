@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 
 import { logApiError, parseBody, requireUser } from "@/lib/apiRoute";
 import { guestSaveAllowed } from "@/lib/guestAccess";
+import { commitGuestUpgrade, UpgradeConflict } from "@/lib/guestUpgrade";
 import { prisma } from "@/lib/prisma";
 import { rateLimit } from "@/lib/rateLimit";
 import { sendVerificationEmail } from "@/lib/email";
@@ -61,38 +62,37 @@ export async function POST(req: Request) {
   });
   if (existing) {
     return NextResponse.json(
-      { error: "An account with this email already exists" },
+      { error: "This email already has an account. To keep this guest progress, save it with a different email — signing in to your existing account won't bring it over." },
       { status: 409 }
     );
   }
 
   const passwordHash = await hash(password, 12);
   try {
-    await prisma.user.update({
-      where: { id: userId },
-      data: {
-        email: normalizedEmail,
-        passwordHash,
-        ...(name ? { name } : { name: null }),
-      },
+    const token = randomBytes(32).toString("hex");
+    await commitGuestUpgrade(prisma, {
+      userId,
+      guestEmail: user.email,
+      email: normalizedEmail,
+      passwordHash,
+      tokenHash: hashToken(token),
+      extra: { name: name ?? null },
     });
 
     // Fire-and-forget verification email — mirrors signup so upgraded users get
     // the same (soft, non-blocking) verify link instead of a dead-end banner.
-    const token = randomBytes(32).toString("hex");
-    await prisma.verificationToken.create({
-      data: {
-        email: normalizedEmail,
-        token: hashToken(token),
-        expires: new Date(Date.now() + 24 * 60 * 60 * 1000), // 24h
-      },
-    });
     sendVerificationEmail(normalizedEmail, token).catch((err) => {
       console.error("Failed to send verification email:", err);
     });
 
     return NextResponse.json({ email: normalizedEmail });
   } catch (error) {
+    if (error instanceof UpgradeConflict) {
+      return NextResponse.json(
+        { error: "This account was already saved. Sign in with the email you chose." },
+        { status: 409 }
+      );
+    }
     if (
       typeof error === "object" &&
       error !== null &&
@@ -100,7 +100,7 @@ export async function POST(req: Request) {
       (error as { code?: string }).code === "P2002"
     ) {
       return NextResponse.json(
-        { error: "Email is already registered. Please sign in instead." },
+        { error: "This email already has an account. To keep this guest progress, save it with a different email — signing in to your existing account won't bring it over." },
         { status: 409 }
       );
     }

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { prisma } from "@/lib/prisma";
+import { localStatusFromStripe } from "@/lib/billing";
 import { getStripe } from "@/lib/stripe";
 
 // Re-exported for historical import sites; the pure helper lives in its own
@@ -121,12 +122,8 @@ export async function syncSubscriptionFromStripe(userId: string): Promise<void> 
       limit: 3,
     });
     if (subs.data.length === 0) return;
-    const statuses = subs.data.map((s) => s.status);
-    const status = statuses.some((s) => s === "active" || s === "trialing")
-      ? "active"
-      : statuses.some((s) => s === "past_due" || s === "unpaid")
-        ? "past_due"
-        : "canceled";
+    // unpaid → canceled: Stripe has stopped retrying (see lib/billing.ts).
+    const status = localStatusFromStripe(subs.data.map((s) => s.status));
     await prisma.user.updateMany({
       where: { id: userId },
       data: { subscriptionStatus: status },

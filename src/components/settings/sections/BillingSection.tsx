@@ -57,8 +57,11 @@ export function BillingSection({
       const data = await res.json();
       if (!res.ok || !data.url) throw new Error(data.error ?? "failed");
       window.location.href = data.url;
-    } catch {
-      toast.error(failMessage);
+    } catch (error) {
+      // Show the server's reason when it gave one (e.g. "You already have a
+      // subscription…"), otherwise the generic message.
+      const reason = error instanceof Error && error.message !== "failed" ? error.message : null;
+      toast.error(reason ?? failMessage);
       setLoading(false);
     }
   }
