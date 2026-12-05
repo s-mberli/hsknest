@@ -8,6 +8,7 @@ import {
   termSizeClass,
   type CardTextSize,
 } from "@/lib/textSize";
+import { useShowHints } from "@/lib/studyHints";
 import { cn } from "@/lib/utils";
 import { parseMeanings } from "@/lib/meanings";
 import { HighlightedSentence } from "@/components/study/HighlightedSentence";
@@ -24,10 +25,12 @@ interface CardFaceProps {
   autoPlay?: boolean;
 }
 
-const PROMPTS: Record<Stage, string> = {
+// Recall prompts for graded cards. Once the meaning is showing there is
+// nothing left to say: the swipe legend (StudyScreen) covers grading.
+const PROMPTS: Record<Stage, string | null> = {
   TERM: "Say it first",
   PHONETIC: "What does it mean?",
-  FULL: "Grade yourself — swipe or use arrows",
+  FULL: null,
 };
 
 const POS_LABELS: Record<string, string> = {
@@ -135,6 +138,14 @@ export function CardFace({
   textSize = "normal",
   autoPlay = false,
 }: CardFaceProps) {
+  const hints = useShowHints();
+  // New-word previews: one line while the learner is still learning the
+  // gestures, nothing afterwards (the "Got it" button says the rest).
+  const promptText = card.preview
+    ? hints && stage !== "FULL"
+      ? "New word — tap to reveal"
+      : null
+    : PROMPTS[stage];
   const sizes = CARD_TEXT_CLASSES[textSize];
   const showPhonetic = stage !== "TERM" && !!card.phonetic;
   const showFull = stage === "FULL";
@@ -387,13 +398,7 @@ export function CardFace({
       {/* Prompt + difficult-word hint. */}
       {interactive && (
         <div className="flex shrink-0 flex-col items-center gap-1 px-4 pb-4 pt-2">
-          <p className="text-xs text-muted-foreground">
-            {card.preview
-              ? stage === "FULL"
-                ? "Take it in — it comes back for grading in a moment"
-                : "New word — tap to reveal"
-              : PROMPTS[stage]}
-          </p>
+          {promptText && <p className="text-xs text-muted-foreground">{promptText}</p>}
           {struggling && (
             <p className="flex items-center gap-1 text-xs font-medium text-amber">
               <TriangleAlert className="size-3.5" />
