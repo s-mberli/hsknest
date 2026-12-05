@@ -30,9 +30,10 @@ function outcomeFor(grade: LastGrade): { text: string; className: string } {
 }
 
 /**
- * Centered pill near the top HUD that morphs to show the outcome of each
- * grade, then auto-collapses back to a small idle/neutral dot. Wensity-style
- * "Dynamic Island" moment — layers on top of the existing edge-glow flash.
+ * Centered pill near the top HUD that morphs in to show the outcome of each
+ * grade, then disappears (nothing is drawn while idle: an empty dot above
+ * the card read as a stray circle). "Dynamic Island" moment — layers on top
+ * of the existing edge-glow flash.
  */
 export function GradeIsland({ lastGrade }: GradeIslandProps) {
   const reducedMotion = usePrefersReducedMotion();
@@ -49,7 +50,8 @@ export function GradeIsland({ lastGrade }: GradeIslandProps) {
   const outcome = lastGrade ? outcomeFor(lastGrade) : null;
 
   return (
-    <div className="pointer-events-none flex justify-center py-1.5">
+    // Fixed height keeps the card from shifting when the pill appears.
+    <div data-testid="grade-island" className="pointer-events-none flex min-h-8 justify-center py-1.5">
       <motion.div
         layout={!reducedMotion}
         transition={
@@ -59,7 +61,7 @@ export function GradeIsland({ lastGrade }: GradeIslandProps) {
         }
         className={cn(
           "flex items-center justify-center rounded-full border bg-card px-3 py-1 text-sm font-semibold shadow-sm",
-          showExpanded ? "min-w-24" : "size-2 min-w-0 border-transparent bg-muted p-0"
+          showExpanded ? "min-w-24" : "hidden"
         )}
       >
         <AnimatePresence>

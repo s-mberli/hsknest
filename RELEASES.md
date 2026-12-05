@@ -8,7 +8,13 @@ Solo dev: no GitHub-issues overhead, no artificial milestones. Items move up whe
 
 ## Unreleased (next)
 
-_Nothing yet._
+- Cleaner Study screen. The small idle dot above the card is gone (the grade
+  pill still appears briefly after each grade). Gesture hints now show only
+  for the first ten cards a learner works through in this browser: the swipe
+  legend under the card and the "tap to reveal" line on new words. The
+  recall prompts "Say it first" and "What does it mean?" stay, and the
+  "Grade yourself — swipe or use arrows" line and the extra new-word lines
+  are removed.
 
 ---
 
