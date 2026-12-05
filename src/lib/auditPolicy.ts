@@ -12,17 +12,22 @@ const reportSchema = z.object({
   metadata: z.object({ vulnerabilities: z.object({ total: z.number() }) }),
 });
 
-// Development-only, unpatched ESLint glob chain; re-review by this date.
+// The one documented exception (see docs/DEPENDENCY-EXCEPTIONS.md): Prisma 6's
+// command-line tooling pins `effect` 3.21.0, which has a ReDoS advisory, and
+// Prisma 6 has no patched release. Every pinned version below must match the
+// lockfile exactly, so any upgrade of these packages ends the exception and
+// forces a fresh review. Re-review by the expiry date.
 export const AUDIT_EXCEPTION = {
-  advisory: "https://github.com/advisories/GHSA-vfj7-8cjw-p6xm",
-  expires: "2026-10-17T00:00:00Z",
+  advisory: "https://github.com/advisories/GHSA-7589-6fvf-x4pw",
+  expires: "2027-03-02T00:00:00Z",
   owner: "s-mberli",
+  // The affected chain ships in the runtime image (`prisma migrate deploy`),
+  // so production installs are allowed for exactly these packages.
+  production: true,
   versions: {
-    "node_modules/braces": "3.0.3",
-    "node_modules/micromatch": "4.0.8",
-    "node_modules/fast-glob": "3.3.1",
-    "node_modules/@next/eslint-plugin-next": "16.3.8",
-    "node_modules/eslint-config-next": "16.3.8",
+    "node_modules/effect": "3.21.0",
+    "node_modules/@prisma/config": "6.19.3",
+    "node_modules/prisma": "6.19.3",
   } as Record<string, string>,
 };
 
@@ -37,7 +42,8 @@ export function auditFailures(
     const item = report.vulnerabilities[name];
     if (!item || item.via.length === 0 || item.severity === "critical") return false;
     const next = new Set(visited).add(name);
-    return item.nodes.every((node) => packages[node]?.dev === true &&
+    return item.nodes.every((node) =>
+      (AUDIT_EXCEPTION.production || packages[node]?.dev === true) &&
       packages[node]?.version === AUDIT_EXCEPTION.versions[node]) &&
       item.via.every((via) => typeof via === "string" ? excepted(via, next) :
         via.url === AUDIT_EXCEPTION.advisory && via.severity === "high");

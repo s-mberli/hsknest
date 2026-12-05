@@ -17,7 +17,9 @@ export interface UserSRSPrefs {
  * - success (quality >= 3): intervalDays *= intervalModifier
  * - lapse (quality < 3, lapseModifier > 0): intervalDays = max(1, prevInterval * lapseModifier)
  * - fuzz (fuzzIntervals && intervalDays >= 2): *= (0.95 + rng() * 0.10)  (±5%)
- * - mastery (masteryThresholdDays set && intervalDays >= threshold): state -> MASTERED
+ * - mastery (successful review && masteryThresholdDays set && intervalDays >= threshold): state -> MASTERED.
+ *   A failed recall never masters a card, even when its (retained) interval
+ *   crosses a low threshold.
  * - dueAt recomputed as now + adjusted intervalDays
  */
 export function applyUserModifiers(
@@ -47,6 +49,7 @@ export function applyUserModifiers(
   }
 
   if (
+    quality >= 3 &&
     prefs.masteryThresholdDays !== null &&
     prefs.masteryThresholdDays > 0 &&
     intervalDays >= prefs.masteryThresholdDays

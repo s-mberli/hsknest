@@ -100,7 +100,8 @@
       {
         "gloss": "pretty good"
       }
-    ]
+    ],
+    "phonetic": "bú cuò"
   },
   "不好意思": {
     "translation": "to feel embarrassed; to be sorry (for inconveniencing sb)",
@@ -232,13 +233,15 @@
     ]
   },
   "得": {
-    "translation": "to obtain; to get",
+    "phonetic": "de",
+    "translation": "complement particle (跑得快: runs fast)",
     "meanings": [
       {
-        "gloss": "to obtain"
+        "gloss": "complement particle (跑得快: runs fast)"
       },
       {
-        "gloss": "to get"
+        "gloss": "to obtain",
+        "reading": "dé"
       }
     ]
   },
@@ -1061,7 +1064,8 @@
       {
         "gloss": "in a moment"
       }
-    ]
+    ],
+    "phonetic": "yí huì r"
   },
   "一起": {
     "translation": "together",
@@ -1069,7 +1073,8 @@
       {
         "gloss": "together"
       }
-    ]
+    ],
+    "phonetic": "yì qǐ"
   },
   "意思": {
     "translation": "meaning; idea",
@@ -1296,7 +1301,8 @@
       {
         "gloss": "wife and children"
       }
-    ]
+    ],
+    "phonetic": "qī zi"
   },
   "爱好": {
     "translation": "hobby; interest",
@@ -1306,6 +1312,30 @@
       },
       {
         "gloss": "to like; to be fond of"
+      }
+    ]
+  },
+  "女孩儿": {
+    "translation": "girl",
+    "meanings": [
+      {
+        "gloss": "girl"
+      }
+    ]
+  },
+  "小孩儿": {
+    "translation": "child",
+    "meanings": [
+      {
+        "gloss": "child"
+      }
+    ]
+  },
+  "男孩儿": {
+    "translation": "boy",
+    "meanings": [
+      {
+        "gloss": "boy"
       }
     ]
   }

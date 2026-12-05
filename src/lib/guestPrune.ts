@@ -20,21 +20,38 @@ export function staleGuestWhere(cutoff: Date): Prisma.UserWhereInput {
   };
 }
 
-/** Delete stale guests and the lists/languages they created. → count. */
+/**
+ * Delete stale guests and the lists/languages they created → actual count.
+ *
+ * Candidates are selected first, then each one is deleted in its own
+ * transaction that re-checks the full stale predicate: a guest who upgraded,
+ * reviewed or opened Reading after selection is skipped, never deleted.
+ * The re-check deletes the User row itself under the predicate, and the
+ * transaction rolls back if it no longer matches, so owned lists/languages
+ * are only removed together with a still-stale guest.
+ */
 export async function pruneStaleGuests(prisma: PrismaClient, cutoff: Date): Promise<number> {
-  const staleGuests = await prisma.user.findMany({
+  const candidates = await prisma.user.findMany({
     where: staleGuestWhere(cutoff),
     select: { id: true },
   });
-  if (staleGuests.length === 0) return 0;
-
-  const ids = staleGuests.map((u) => u.id);
-  await prisma.$transaction([
-    // Guest-created lists/languages don't cascade from User (optional
-    // relation), so remove them first to avoid orphaned rows.
-    prisma.wordList.deleteMany({ where: { createdById: { in: ids } } }),
-    prisma.language.deleteMany({ where: { createdById: { in: ids } } }),
-    prisma.user.deleteMany({ where: { id: { in: ids } } }),
-  ]);
-  return ids.length;
+  let deleted = 0;
+  for (const { id } of candidates) {
+    try {
+      await prisma.$transaction(async (tx) => {
+        // Guest-created lists/languages don't cascade from User (optional
+        // relation), so remove them first to avoid orphaned rows.
+        await tx.wordList.deleteMany({ where: { createdById: id } });
+        await tx.language.deleteMany({ where: { createdById: id } });
+        const { count } = await tx.user.deleteMany({ where: { id, ...staleGuestWhere(cutoff) } });
+        if (count !== 1) throw new StillActive();
+      });
+      deleted += 1;
+    } catch (error) {
+      if (!(error instanceof StillActive)) throw error;
+    }
+  }
+  return deleted;
 }
+
+class StillActive extends Error {}

@@ -43,7 +43,7 @@ export default function PrivacyPage() {
 
         <h2>4. Cookies and Tracking</h2>
         <p>
-          We use a necessary NextAuth session cookie to keep you logged in. Guest entry also creates a guestId attribution cookie. Campaign and referral values are stored in browser local storage. Optional Umami analytics are cookieless and are separate from those session, attribution, and campaign stores.
+          We use a necessary NextAuth session cookie to keep you logged in. Guest entry also creates a guestId attribution cookie. Campaign and referral values are stored in browser local storage. When you start as a guest or create an account, the campaign label of the first link that brought you is saved with your account so we can see, in aggregate, which channels bring learners who keep studying. Optional Umami analytics are cookieless and are separate from those session, attribution, and campaign stores.
         </p>
 
         <h2>5. Your Rights: Access, Export, and Deletion</h2>

@@ -489,7 +489,7 @@ async function retireSeededList(name: string) {
 
 /**
  * Load and apply curated overrides for a list (e.g., curated/new1.json).
- * Merges translation and metadata.meanings if present. Returns modified copy.
+ * Merges translation, phonetic and metadata.meanings if present. Returns modified copy.
  * Tripwire: an override whose LEAD meaning is dictionary plumbing or a
  * proper-noun reading is applied anyway but logged loudly — that pattern
  * previously shipped cards like 联想="Lenovo" (see
@@ -501,7 +501,7 @@ function applyCuratedOverrides(file: string, words: SeedWord[]): SeedWord[] {
   try {
     const curatedPath = join(__dirname, "data/hsk/curated", `${file}.json`);
     const curatedRaw = readFileSync(curatedPath, "utf-8");
-    const curated: Record<string, { translation?: string; meanings?: unknown }> = JSON.parse(curatedRaw);
+    const curated: Record<string, { translation?: string; phonetic?: string; meanings?: unknown }> = JSON.parse(curatedRaw);
     if (Object.keys(curated).length === 0) return words;
     return words.map((w) => {
       const override = curated[w.term];
@@ -521,6 +521,8 @@ function applyCuratedOverrides(file: string, words: SeedWord[]): SeedWord[] {
       return {
         ...w,
         translation: override.translation ?? w.translation,
+        // Pinyin correction for the learner-facing reading (e.g. 东西 dōng xi).
+        phonetic: override.phonetic ?? w.phonetic,
         metadata: meanings
           ? { ...(typeof w.metadata === 'object' && w.metadata !== null ? w.metadata : {}), meanings }
           : w.metadata,

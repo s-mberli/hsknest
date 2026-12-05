@@ -35,11 +35,14 @@ export function UpgradeBanner({ compact = false }: { compact?: boolean }) {
         const data = await res.json().catch(() => ({}));
         toast.error(
           data.error ?? "Could not save the account.",
-          // 409: the email belongs to an existing account.
+          // 409: the email belongs to an existing account. Signing in there
+          // does not merge this guest's progress (no merge exists yet), so
+          // the server message says so and the action is labelled honestly.
           res.status === 409
             ? {
+                duration: 10_000,
                 action: {
-                  label: "Sign in instead",
+                  label: "Sign in anyway",
                   onClick: () => router.push("/login"),
                 },
               }

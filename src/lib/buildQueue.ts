@@ -41,8 +41,9 @@ export async function computeDailyCaps(
     prisma.userProgress.count({
       where: {
         userId,
+        // First introductions today, whatever the card's state is now:
+        // marking a just-introduced card "known" must not reopen a slot.
         introducedAt: { gte: dayStart },
-        state: { notIn: ["ASSUMED"] },
         ...capLangFilter,
       },
     }),

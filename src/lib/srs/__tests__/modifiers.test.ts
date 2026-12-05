@@ -175,6 +175,28 @@ describe("applyUserModifiers — mastery transition", () => {
     expect(next.state).toBe("REVIEW");
   });
 
+  it("a failed recall never masters, even at a threshold of 1 (audit #3)", () => {
+    const prev = freshState({ state: "REVIEW", intervalDays: 6, repetitions: 2 });
+    const raw = algo.calculateNextReview(prev, 1, NOW);
+    expect(raw.next.state).not.toBe("MASTERED");
+    const { next } = applyUserModifiers(prev, raw, 1, prefs({ masteryThresholdDays: 1, fuzzIntervals: false }), NOW);
+    expect(next.state).toBe(raw.next.state);
+  });
+
+  it("a retained lapse interval above the threshold still doesn't master", () => {
+    const prev = freshState({ state: "REVIEW", intervalDays: 200 });
+    const raw = algo.calculateNextReview(prev, 1, NOW);
+    const { next } = applyUserModifiers(
+      prev,
+      raw,
+      1,
+      prefs({ masteryThresholdDays: 30, lapseModifier: 0.5, fuzzIntervals: false }),
+      NOW
+    );
+    expect(next.intervalDays).toBe(100);
+    expect(next.state).not.toBe("MASTERED");
+  });
+
   it("null threshold never masters", () => {
     const { next } = applyUserModifiers(
       freshState({ intervalDays: 9999 }),

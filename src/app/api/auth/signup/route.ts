@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 
 import { logApiError, parseBody } from "@/lib/apiRoute";
+import { attributionFromBody } from "@/lib/attribution";
 import { clientAddress } from "@/lib/clientAddress";
 import { prisma } from "@/lib/prisma";
 import { rateLimit } from "@/lib/rateLimit";
@@ -68,6 +69,7 @@ export async function POST(req: Request) {
         passwordHash,
         name,
         trialEndsAt: new Date(Date.now() + TRIAL_DAYS * 86_400_000),
+        ...attributionFromBody(parsed),
       },
       select: { id: true },
     }).catch((err) => {

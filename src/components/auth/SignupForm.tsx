@@ -18,6 +18,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { trackEventOnce } from "@/lib/analytics";
+import { readFirstTouch } from "@/lib/attribution";
 import { signInWithCredentials } from "@/lib/authClient";
 
 export function SignupForm({
@@ -41,7 +42,7 @@ export function SignupForm({
       const res = await fetch("/api/auth/signup", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password, name: name || undefined }),
+        body: JSON.stringify({ email, password, name: name || undefined, ...readFirstTouch() }),
       });
 
       if (!res.ok) {

@@ -124,8 +124,7 @@ next-env.d.ts
 /docs/content/gemini-prompt.md
 
 # private product sequencing — deliberately NOT in the public RELEASES.md
-# roadmap (see docs/marketing/positioning.md: multi-language is an
-# architecture story, not a marketing promise we want to owe anyone).
+# roadmap.
 /ROADMAP-INTERNAL.md
 
 # private ops runbook

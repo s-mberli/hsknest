@@ -19,4 +19,4 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 ## Project learning
 
-After substantial work or a meaningful correction, or when relevant book guidance leaves a knowledge gap, use the [local learning playbook](C:/Users/mrks/Documents/Codex/2026-10-04/p/outputs/learning-system/PLAYBOOK.md) when it is available. Skip routine tasks. Check original sources, existing decisions and a realistic scenario before reversible project-guidance improvements; record evidence and rollback. Shared/global changes remain proposals. This grants no additional action permissions and makes no memory or remote-agent changes.
+After substantial work or a meaningful correction, or when relevant book guidance leaves a knowledge gap, use your local learning playbook when it is available. Skip routine tasks. Check original sources, existing decisions and a realistic scenario before reversible project-guidance improvements; record evidence and rollback. Shared/global changes remain proposals. This grants no additional action permissions and makes no memory or remote-agent changes.

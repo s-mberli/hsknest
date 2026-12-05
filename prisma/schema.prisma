@@ -38,6 +38,12 @@ model User {
   autoPlayPronunciation Boolean       @default(true) // speak the term when its reading is revealed
   dailyReminderEmail Boolean          @default(false) // opt-in daily study reminder email (hosted cron)
 
+  // First-touch acquisition labels (e.g. "newsletter" / "spring"), set once at
+  // guest or account creation from the visitor's first tagged link. Null =
+  // unattributed. Read only in aggregate (scripts/acquisition-cohorts.ts).
+  acquisitionSource   String?
+  acquisitionCampaign String?
+
   // Learning limits
   dailyNewWords      Int @default(10) // new cards introduced per day; 0 = pause learning
   assumedCheckPerDay Int @default(3) // ASSUMED words reintroduced per day

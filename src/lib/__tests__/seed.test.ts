@@ -55,6 +55,8 @@ describe("seed vocabulary refresh", () => {
         "soundEffects" BOOLEAN NOT NULL DEFAULT true,
         "autoPlayPronunciation" BOOLEAN NOT NULL DEFAULT true,
         "dailyReminderEmail" BOOLEAN NOT NULL DEFAULT false,
+        "acquisitionSource" TEXT,
+        "acquisitionCampaign" TEXT,
         "dailyNewWords" INTEGER NOT NULL DEFAULT 10,
         "assumedCheckPerDay" INTEGER NOT NULL DEFAULT 3,
         "intervalModifier" REAL NOT NULL DEFAULT 1.0,

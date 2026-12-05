@@ -4,12 +4,14 @@
 // - Every merged entry is re-validated with promoteCleanLead; failures are
 //   logged and skipped rather than written.
 import { readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { promoteCleanLead } from "../src/lib/glossGuard";
 
-const TMP = "C:/Users/mrks/AppData/Local/Temp/opencode/hsk-audit";
-const REPO = "C:/Users/mrks/Documents/claude project";
+// Scratch directory with the audit proposals; the repository is this checkout.
+const TMP = process.env.HSK_AUDIT_TMP ?? join(tmpdir(), "hsk-audit");
+const REPO = join(__dirname, "..");
 const write = process.argv.includes("--write");
 
 // Post-cross-check amendments (see audits report §verification).

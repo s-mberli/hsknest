@@ -7,6 +7,7 @@ import { stripTranslationCruft } from "@/lib/hskTransform";
 import { DEFAULT_READER_FONT_SIZE, READER_FONT_SIZES, readerFontSizeIndex } from "@/lib/reading/fontSize";
 import { findSentenceForMark, findSentenceForToken, sentenceSurface } from "@/lib/reading/sentences";
 import type { StoryTimings } from "@/lib/reading/storyAudio";
+import { studyGapMessage } from "@/lib/reading/studyGapMessage";
 
 import { ReaderSettings, Prefs } from "./ReaderSettings";
 import { WordInfoCard } from "./WordInfoCard";
@@ -139,7 +140,7 @@ export function ReaderView({ textId, slug, title, titleEn, level, topic, topicEn
     return () => { cancelled = true; };
   }, [doc, initialScrollPct, prefsLoaded, fontSize, showTranslations]);
 
-  const showToast = useCallback((msg: string) => { setToast(msg); setTimeout(() => setToast(null), 2000); }, []);
+  const showToast = useCallback((msg: string, ms = 2000) => { setToast(msg); setTimeout(() => setToast(null), ms); }, []);
 
   /* ── data loading ─────────────────────────────────────────── */
   useEffect(() => { fetch("/api/reading/known-words").then(r => r.ok ? r.json() : null).then(d => { if (d?.known) setKnownWords(new Map(d.known.map((k: { lemma: string; strength: string; learned: boolean }) => [k.lemma, { strength: k.strength, learned: k.learned }]))); }).catch(() => {}); }, []);
@@ -288,8 +289,11 @@ export function ReaderView({ textId, slug, title, titleEn, level, topic, topicEn
         }),
       });
       if (!res.ok) { showToast("Could not add"); return; }
+      const data = await res.json().catch(() => ({})) as { locked?: { waiting: number } | null };
       setAddedWords(s => new Set(s).add(tok.w));
-      showToast(`${tok.w} added to deck`);
+      // After the trial, adding stays free; name the gap to studying instead.
+      if (data.locked) showToast(studyGapMessage(`${tok.w} added`, data.locked.waiting), 5000);
+      else showToast(`${tok.w} added to deck`);
     } catch { showToast("Could not add"); }
   }, [languageId, showToast, doc, slug]);
 
@@ -313,9 +317,11 @@ export function ReaderView({ textId, slug, title, titleEn, level, topic, topicEn
         body: JSON.stringify({ languageId, storySlug: slug, items }),
       });
       if (!res.ok) { showToast("Could not add words"); return; }
-      const data = await res.json() as { added: number; alreadyTracked: number };
+      const data = await res.json() as { added: number; alreadyTracked: number; locked?: { waiting: number } | null };
       setAddedWords(s => { const next = new Set(s); for (const tk of unaddedLookups) next.add(tk.w); return next; });
-      showToast(data.added > 0 ? `${data.added} word${data.added === 1 ? "" : "s"} added to deck` : "Already in deck");
+      const added = data.added > 0 ? `${data.added} word${data.added === 1 ? "" : "s"} added` : "Already in deck";
+      if (data.locked) showToast(studyGapMessage(added, data.locked.waiting), 5000);
+      else showToast(data.added > 0 ? `${added} to deck` : added);
     } catch { showToast("Could not add words"); }
     finally { setBatchAdding(false); setShowBatchPrompt(false); }
   }, [unaddedLookups, doc, languageId, slug, showToast]);
@@ -596,7 +602,7 @@ export function ReaderView({ textId, slug, title, titleEn, level, topic, topicEn
         </div>
       )}
 
-      {toast && <div className="fixed bottom-28 inset-x-0 z-50 flex justify-center pointer-events-none"><div className="rounded-lg bg-foreground px-3 py-1.5 text-xs text-background shadow-lg">{toast}</div></div>}
+      {toast && <div className="fixed bottom-28 inset-x-0 z-50 flex justify-center pointer-events-none"><div className="mx-4 max-w-sm rounded-lg bg-foreground px-3 py-1.5 text-center text-xs text-background shadow-lg">{toast}</div></div>}
       <ReaderSettings open={settingsOpen} onClose={() => setSettingsOpen(false)} prefs={prefs} onChange={updatePrefs} />
     </div>
   );

@@ -28,8 +28,9 @@ export function ExpiredCard({ isGuest }: { isGuest?: boolean }) {
       const data = await res.json();
       if (!res.ok || !data.url) throw new Error(data.error ?? "failed");
       window.location.href = data.url;
-    } catch {
-      toast.error("Could not start checkout — please try again.");
+    } catch (error) {
+      const reason = error instanceof Error && error.message !== "failed" ? error.message : null;
+      toast.error(reason ?? "Could not start checkout — please try again.");
       setLoading(false);
     }
   }

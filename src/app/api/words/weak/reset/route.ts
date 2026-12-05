@@ -1,3 +1,4 @@
+import { Prisma } from "@prisma/client";
 import { NextResponse } from "next/server";
 
 import { requireUser } from "@/lib/apiRoute";
@@ -22,6 +23,9 @@ export async function POST() {
       dueAt: now,
       lastReviewedAt: null,
       introducedAt: null,
+      // Forget algorithm memory too (FSRS stability/difficulty), or a reset
+      // card's first Good review would jump straight back to its old interval.
+      srsData: Prisma.DbNull,
     },
   });
 

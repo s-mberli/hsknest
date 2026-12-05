@@ -69,6 +69,27 @@ const nextConfig: NextConfig = {
     "/api/reading/deck/batch": ["./prisma/data/cedict/cedict.json.gz"],
   },
 
+  // Campaign short link: "/quiz" sends visitors to the homepage tagged with
+  // campaign labels, "/quiz?v=<n>" adds a number. Attribution never depends on
+  // the visitor clicking a long tagged URL. Everyone then gets the normal
+  // first-run flow.
+  // Temporary (307) so a later landing change takes effect at once.
+  async redirects() {
+    return [
+      {
+        source: "/quiz",
+        has: [{ type: "query", key: "v", value: "(?<v>\\d{1,3})" }],
+        destination: "/?utm_source=youtube&utm_campaign=quiz:v",
+        permanent: false,
+      },
+      {
+        source: "/quiz",
+        destination: "/?utm_source=youtube&utm_campaign=quiz",
+        permanent: false,
+      },
+    ];
+  },
+
   // Baseline security headers. HSTS is best set at the TLS-terminating
   // proxy (see docs/DEPLOYMENT.md); we also emit it here as defense in
   // depth so a misconfigured proxy never ships a plain-HTTP session.

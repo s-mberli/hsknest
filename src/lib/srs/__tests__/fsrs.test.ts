@@ -40,13 +40,13 @@ describe("FSRSAlgorithm reference trajectories", () => {
     expect(res.next.intervalDays).toBe(3);
     state = res.next;
 
-    // Review 2
-    res = fsrs.calculateNextReview(state, 4, NOW);
+    // Review 2 — on its due date (elapsed time = scheduled interval)
+    res = fsrs.calculateNextReview(state, 4, state.dueAt);
     expect(res.next.intervalDays).toBe(11);
     state = res.next;
 
-    // Review 3
-    res = fsrs.calculateNextReview(state, 4, NOW);
+    // Review 3 — on its due date
+    res = fsrs.calculateNextReview(state, 4, state.dueAt);
     expect(res.next.intervalDays).toBe(35); // 35 is the exact rounded FSRS output
   });
 
@@ -59,16 +59,66 @@ describe("FSRSAlgorithm reference trajectories", () => {
     expect(res.next.state).toBe("LEARNING");
     state = res.next;
 
-    // Review 2 - Good
-    res = fsrs.calculateNextReview(state, 4, NOW);
+    // Review 2 - Good, on its due date
+    res = fsrs.calculateNextReview(state, 4, state.dueAt);
     expect(res.next.intervalDays).toBeGreaterThanOrEqual(1);
     expect(res.next.intervalDays).toBeLessThanOrEqual(4);
     state = res.next;
 
-    // Review 3 - Good
-    res = fsrs.calculateNextReview(state, 4, NOW);
+    // Review 3 - Good, on its due date
+    res = fsrs.calculateNextReview(state, 4, state.dueAt);
     expect(res.next.intervalDays).toBeGreaterThanOrEqual(3);
     expect(res.next.intervalDays).toBeLessThanOrEqual(8);
+  });
+
+  it("an on-time lapse uses the FSRS-5 post-lapse formula ((S+1)^w13 − 1)", () => {
+    const state = freshState({
+      state: "REVIEW",
+      intervalDays: 10,
+      repetitions: 3,
+      lastReviewedAt: new Date("2026-01-01T00:00:00.000Z"),
+      srsData: { fsrs: { v: 1, s: 10, d: 5 } },
+    });
+    const res = fsrs.calculateNextReview(state, 1, new Date("2026-01-11T00:00:00.000Z"));
+    expect(res.next.state).toBe("LEARNING");
+    expect(res.next.intervalDays).toBe(2); // was 4 without the "− 1"
+    expect((res.next.srsData as { fsrs: { s: number } }).fsrs.s).toBeCloseTo(2.108, 2);
+  });
+
+  it("prices a late review by the real gap (audit #15)", () => {
+    // S=10, D=5, scheduled 10 days, last review Jan 1. Reviewed Good on Jan 31.
+    const last = new Date("2026-01-01T00:00:00.000Z");
+    const state = freshState({
+      state: "REVIEW",
+      intervalDays: 10,
+      repetitions: 3,
+      lastReviewedAt: last,
+      dueAt: new Date("2026-01-11T00:00:00.000Z"),
+      srsData: { fsrs: { v: 1, s: 10, d: 5 } },
+    });
+    const onTime = fsrs.calculateNextReview(state, 4, new Date("2026-01-11T00:00:00.000Z"));
+    const late = fsrs.calculateNextReview(state, 4, new Date("2026-01-31T00:00:00.000Z"));
+    expect(onTime.next.intervalDays).toBe(33);
+    // Remembering after 30 days (R≈0.77) is stronger evidence than after 10.
+    expect(late.next.intervalDays).toBe(68);
+  });
+
+  it("an early review gains less than an on-time one, and never errors", () => {
+    const last = new Date("2026-01-01T00:00:00.000Z");
+    const state = freshState({
+      state: "REVIEW",
+      intervalDays: 10,
+      repetitions: 3,
+      lastReviewedAt: last,
+      srsData: { fsrs: { v: 1, s: 10, d: 5 } },
+    });
+    const early = fsrs.calculateNextReview(state, 4, new Date("2026-01-03T00:00:00.000Z"));
+    const onTime = fsrs.calculateNextReview(state, 4, new Date("2026-01-11T00:00:00.000Z"));
+    expect(early.next.intervalDays).toBeLessThan(onTime.next.intervalDays);
+    expect(early.next.intervalDays).toBeGreaterThanOrEqual(10);
+    // Clock skew (review "before" the last one) is clamped to zero elapsed time.
+    const skew = fsrs.calculateNextReview(state, 4, new Date("2025-12-31T00:00:00.000Z"));
+    expect(Number.isFinite(skew.next.intervalDays)).toBe(true);
   });
 
   it("New card, Easy first", () => {

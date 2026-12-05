@@ -151,4 +151,18 @@ describe("scopeToWordWhere", () => {
       },
     });
   });
+
+  it("fails closed for a stale or foreign list (audit #14): no rows, not all rows", async () => {
+    prismaMocks.wordListFindMany.mockResolvedValue([{ id: "a" }]); // "deleted" is not visible
+    await expect(scopeToWordWhere({ listIds: ["a", "deleted"] }, "user123")).resolves.toEqual({
+      wordId: { in: [] },
+    });
+  });
+
+  it("fails closed for a language the user can't see", async () => {
+    prismaMocks.languageFindFirst.mockResolvedValue(null);
+    await expect(scopeToWordWhere({ languageId: "private-of-someone" }, "user123")).resolves.toEqual({
+      wordId: { in: [] },
+    });
+  });
 });

@@ -291,8 +291,17 @@ test("guest upgrade keeps progress under a real login", async ({ page }) => {
       res.url().includes("/api/account/upgrade") &&
       res.request().method() === "POST"
   );
+  // Saving revokes sessions issued before it (src/lib/guestUpgrade.ts); the
+  // client then signs in again with the new credentials. Wait for that
+  // re-sign-in before navigating, or the old (revoked) cookie is still sent.
+  const reSignedIn = page.waitForResponse(
+    (res) =>
+      res.url().includes("/api/auth/callback/credentials") &&
+      res.request().method() === "POST"
+  );
   await page.getByRole("button", { name: /create my account/i }).click();
   expect((await upgraded).ok()).toBeTruthy();
+  expect((await reSignedIn).ok()).toBeTruthy();
 
   // Banner disappears after re-sign-in; the enrolled queue is still there.
   await expect(

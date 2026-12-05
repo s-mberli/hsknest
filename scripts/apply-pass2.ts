@@ -11,12 +11,14 @@
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { promoteCleanLead } from "../src/lib/glossGuard";
 import { normalizePinyin, stripTranslationCruft } from "../src/lib/hskTransform";
 
-const TMP = "C:/Users/mrks/AppData/Local/Temp/opencode/hsk-audit";
+// Scratch directory holding the audit inputs (cedict-full.gz, p2-proposals.json).
+const TMP = process.env.HSK_AUDIT_TMP ?? join(tmpdir(), "hsk-audit");
 const write = process.argv.includes("--write");
 const DATA = join(__dirname, "..", "prisma", "data", "hsk");
 

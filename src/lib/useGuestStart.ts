@@ -6,6 +6,7 @@ import { useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { trackEvent } from "@/lib/analytics";
+import { readFirstTouch } from "@/lib/attribution";
 
 const TIMEOUT_MS = 15_000;
 
@@ -55,9 +56,15 @@ export function useGuestStart() {
       fail("This is taking too long. Check your connection and try again.");
     }, TIMEOUT_MS);
 
-    try {
+    // Two tabs starting at once would create two guests, and the later
+    // sign-in would silently replace the first tab's session. A cross-tab
+    // lock runs the starts one after another: the second tab's request then
+    // sees the first tab's session and the server answers { existing: true }.
+    const run = async () => {
       const res = await fetch("/api/auth/guest", {
         method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(readFirstTouch()),
         signal: controller.signal,
       });
       if (settled) return;
@@ -87,6 +94,11 @@ export function useGuestStart() {
         return;
       }
       succeed();
+    };
+
+    try {
+      const locks = typeof navigator !== "undefined" ? navigator.locks : undefined;
+      await (locks ? locks.request("hsknest-guest-start", run) : run());
     } catch {
       fail("Could not start the guest session. Check your connection and try again.");
     }

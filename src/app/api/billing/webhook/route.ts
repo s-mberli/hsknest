@@ -4,13 +4,47 @@ import type Stripe from "stripe";
 import { logApiError } from "@/lib/apiRoute";
 import { sendCancellationSurveyEmail, sendUpgradeConfirmationEmail } from "@/lib/email";
 import { prisma } from "@/lib/prisma";
+import { currentStatusForCustomer } from "@/lib/billing";
 import { getStripe } from "@/lib/stripe";
 import { isSelfHosted } from "@/lib/subscription";
 
+const USER_FIELDS = { id: true, email: true, subscriptionStatus: true, stripeCustomerId: true } as const;
+
 /**
- * Stripe webhook: the single source of truth for subscription state.
+ * The account a Stripe object belongs to. The stored customer binding wins;
+ * metadata.userId is only trusted for an account that has no customer yet or
+ * the same one, so an event can never move billing state between accounts.
+ */
+async function findBoundUser(customer: string | null, metadataUserId: string | undefined) {
+  if (customer) {
+    const bound = await prisma.user.findFirst({ where: { stripeCustomerId: customer }, select: USER_FIELDS });
+    if (bound) return bound;
+  }
+  if (!metadataUserId) return null;
+  const user = await prisma.user.findUnique({ where: { id: metadataUserId }, select: USER_FIELDS });
+  if (!user) return null;
+  return user.stripeCustomerId === null || user.stripeCustomerId === customer ? user : null;
+}
+
+/** Emails are best-effort: a provider failure must never make Stripe retry. */
+async function bestEffortEmail(
+  email: string,
+  send: (to: string) => Promise<unknown>,
+  label: string
+) {
+  if (email.endsWith("@guest.local")) return;
+  try {
+    await send(email);
+  } catch (error) {
+    logApiError(`/api/billing/webhook:${label}`, error);
+  }
+}
+
+/**
+ * Stripe webhook: keeps local subscription state in line with Stripe.
  * Signature-verified against the raw body; no auth session (Stripe calls
- * this server-to-server).
+ * this server-to-server). Every event is reconciled from the customer's
+ * current Stripe subscriptions, so delivery order and duplicates don't matter.
  */
 export async function POST(req: Request) {
   if (isSelfHosted()) {
@@ -36,126 +70,53 @@ export async function POST(req: Request) {
     switch (event.type) {
       case "checkout.session.completed": {
         const session = event.data.object;
-        const userId = session.metadata?.userId;
-        let updated: { count: number } | undefined;
-        if (session.mode === "subscription") {
-          const data = {
-            subscriptionStatus: "active" as const,
-            // Clear the trial clock on upgrade so the "X days left" UI can't
-            // render a stale countdown after payment.
+        if (session.mode !== "subscription") break;
+        const customer = typeof session.customer === "string" ? session.customer : null;
+        const user = await findBoundUser(customer, session.metadata?.userId);
+        if (!user) break; // a deleted account must not 500-loop Stripe retries
+        // Bind the customer on first purchase and clear the trial clock so
+        // the "X days left" UI can't render a stale countdown after payment.
+        const status = customer ? await currentStatusForCustomer(customer) : "active";
+        await prisma.user.update({
+          where: { id: user.id },
+          data: {
+            subscriptionStatus: status,
             trialEndsAt: null,
-            stripeCustomerId:
-              typeof session.customer === "string"
-                ? session.customer
-                : undefined,
-          };
-          if (userId) {
-            // updateMany: a deleted account must not 500-loop Stripe retries.
-            updated = await prisma.user.updateMany({
-              where: { id: userId },
-              data,
-            });
-          } else if (typeof session.customer === "string") {
-            // Same fallback the updated/deleted handlers use: a checkout with
-            // no userId metadata (manual Stripe dashboard test, webhook
-            // misconfig) must not silently leave the user on "trialing".
-            updated = await prisma.user.updateMany({
-              where: { stripeCustomerId: session.customer },
-              data,
-            });
-          }
-        }
-
-        // Send upgrade confirmation email — best-effort, isolated in its own try/catch
-        // so an email failure never 500s and triggers a Stripe retry storm.
-        if (updated?.count) {
-          try {
-            const user = userId
-              ? await prisma.user.findUnique({
-                  where: { id: userId },
-                  select: { email: true },
-                })
-              : typeof session.customer === "string"
-                ? await prisma.user.findFirst({
-                    where: { stripeCustomerId: session.customer },
-                    select: { email: true },
-                  })
-                : null;
-            if (user?.email && !user.email.endsWith("@guest.local")) {
-              await sendUpgradeConfirmationEmail(user.email);
-            }
-          } catch (error) {
-            logApiError("/api/billing/webhook:upgrade-email", error);
-          }
+            ...(customer && !user.stripeCustomerId ? { stripeCustomerId: customer } : {}),
+          },
+        });
+        // Email only on the transition into active, so a duplicate or late
+        // delivery never sends a second confirmation.
+        if (user.subscriptionStatus !== "active" && status === "active") {
+          await bestEffortEmail(user.email, sendUpgradeConfirmationEmail, "upgrade-email");
         }
         break;
       }
 
-      case "customer.subscription.updated": {
-        const sub = event.data.object;
-        const userId = sub.metadata?.userId;
-        // Map Stripe's status vocabulary onto ours. "canceled at period
-        // end" still reports active until the period actually ends.
-        const status =
-          sub.status === "active" || sub.status === "trialing"
-            ? "active"
-            : sub.status === "past_due" || sub.status === "unpaid"
-              ? "past_due"
-              : "canceled";
-        if (userId) {
-          await prisma.user.updateMany({
-            where: { id: userId },
-            data: { subscriptionStatus: status },
-          });
-        } else if (typeof sub.customer === "string") {
-          await prisma.user.updateMany({
-            where: { stripeCustomerId: sub.customer },
-            data: { subscriptionStatus: status },
-          });
-        }
-        break;
-      }
-
+      case "customer.subscription.updated":
       case "customer.subscription.deleted": {
         const sub = event.data.object;
-        const userId = sub.metadata?.userId;
-        let updated: { count: number } | undefined;
-        if (userId) {
-          updated = await prisma.user.updateMany({
-            where: { id: userId },
-            data: { subscriptionStatus: "canceled" },
-          });
-        } else if (typeof sub.customer === "string") {
-          updated = await prisma.user.updateMany({
-            where: { stripeCustomerId: sub.customer },
-            data: { subscriptionStatus: "canceled" },
-          });
-        }
-
-        // Exit Interviews (Gym Launch Secrets, ch.16): one honest question
-        // on the way out, not a retention gate. Best-effort and isolated in
-        // its own try/catch — an email failure here must never turn into a
-        // 500 (Stripe would retry the whole event); the subscription-status
-        // update above is what actually matters and already succeeded.
-        if (updated?.count) {
-          try {
-            const user = userId
-              ? await prisma.user.findUnique({
-                  where: { id: userId },
-                  select: { email: true },
-                })
-              : typeof sub.customer === "string"
-                ? await prisma.user.findFirst({
-                    where: { stripeCustomerId: sub.customer },
-                    select: { email: true },
-                  })
-                : null;
-            if (user?.email && !user.email.endsWith("@guest.local")) {
-              await sendCancellationSurveyEmail(user.email);
-            }
-          } catch (error) {
-            logApiError("/api/billing/webhook:cancellation-survey", error);
-          }
+        const customer = typeof sub.customer === "string" ? sub.customer : null;
+        if (!customer) break;
+        const user = await findBoundUser(customer, sub.metadata?.userId);
+        if (!user) break;
+        // Reconcile from the customer's current subscriptions instead of this
+        // event's snapshot: a delayed "deleted" for an old subscription must
+        // not cancel a newer paid one. "Canceled at period end" still reports
+        // active until the period actually ends.
+        const status = await currentStatusForCustomer(customer);
+        await prisma.user.update({
+          where: { id: user.id },
+          data: {
+            subscriptionStatus: status,
+            ...(user.stripeCustomerId ? {} : { stripeCustomerId: customer }),
+          },
+        });
+        // Exit Interviews (Gym Launch Secrets, ch.16): one honest question on
+        // the way out, not a retention gate. Only on the transition into
+        // canceled, so replays and out-of-order events don't resend it.
+        if (user.subscriptionStatus !== "canceled" && status === "canceled") {
+          await bestEffortEmail(user.email, sendCancellationSurveyEmail, "cancellation-survey");
         }
         break;
       }
