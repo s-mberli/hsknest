@@ -12,7 +12,7 @@ _Nothing yet._
 
 ---
 
-## v0.4.0 — 2026-12-??
+## v0.4.0 — 2026-12-05
 
 - FSRS: a forgotten card's new stability now follows the FSRS-5 post-lapse
   formula, which includes a "− 1" the code was missing. Forgotten cards come
