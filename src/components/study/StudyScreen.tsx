@@ -17,6 +17,7 @@ import { useStudySession, type SwipeDirection } from "@/hooks/useStudySession";
 import { trackEventOnce } from "@/lib/analytics";
 import { QUALITY_BY_DIRECTION } from "@/lib/grading";
 import { playCelebrate, playGrade, setSoundEnabled } from "@/lib/sound";
+import { recordCardDone, useShowHints } from "@/lib/studyHints";
 import type { CardTextSize } from "@/lib/textSize";
 
 interface StudyScreenProps {
@@ -69,7 +70,8 @@ function StudySession({
   practiceOnly = false,
   practiceSource,
 }: StudyScreenProps) {
-  const { query: rawQuery, scoped, practice: queuePractice, listIds } = useQueueQuery();
+    const showHints = useShowHints();
+const { query: rawQuery, scoped, practice: queuePractice, listIds } = useQueueQuery();
   const practice = practiceOnly || queuePractice;
   const query = practiceOnly && !queuePractice ? `${rawQuery}&mode=practice` : rawQuery;
   const {
@@ -163,6 +165,7 @@ function StudySession({
   const handleSwipe = useCallback(
     (direction: SwipeDirection, isMouseClick = false) => {
       swipe(direction);
+      recordCardDone();
       if (isMouseClick) {
         trackMouseClickForNudge();
       }
@@ -173,6 +176,7 @@ function StudySession({
   const handleContinue = useCallback(
     (isMouseClick = false) => {
       continuePreview();
+      recordCardDone();
       if (isMouseClick) {
         trackMouseClickForNudge();
       }
@@ -261,11 +265,12 @@ function StudySession({
               autoPlay={autoPlayPronunciation}
             />
 
-            <p className="text-center text-xs text-muted-foreground">
-              {current.preview
-                ? "First look at a new word — no grading yet"
-                : "Tap to reveal, then swipe: → Good · ← Again · ↑ Easy · ↓ Hard"}
-            </p>
+            {/* Gesture legend only while the gestures are new to the learner. */}
+            {showHints && !current.preview && (
+              <p className="text-center text-xs text-muted-foreground">
+                Tap to reveal, then swipe: → Good · ← Again · ↑ Easy · ↓ Hard
+              </p>
+            )}
           </div>
         )}
       </main>
